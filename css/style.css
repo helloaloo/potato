@@ -150,8 +150,6 @@ section[id] { scroll-margin-top: calc(var(--nav-h) - 1px); }
 .price-per { font-size: .3em; font-weight: 700; color: var(--ink-2); margin-left: 8px; letter-spacing: 0; }
 .price-tag { background: var(--green-soft); color: var(--brand-ink); font-weight: 700; font-size: .85rem; padding: 4px 12px; border-radius: 999px; }
 .price-cod { border-left: 2px solid var(--line); padding-left: 22px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-.cod-amt { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
-.cod-tag { color: var(--ink-2); font-size: .9rem; font-weight: 600; }
 
 .offer .mark { display: inline-block; background: var(--yellow); color: #20251F; font-weight: 700; padding: 7px 16px; border-radius: 999px; font-size: .95rem; }
 .cta-row { padding-top: 4px; }
@@ -314,3 +312,11 @@ a.info-v:hover { color: var(--brand-ink); text-decoration: underline; }
 .about-grid > *, .contact-grid > *, .hero-inner > *, .foot-grid > * { min-width: 0; }
 .control input, .control textarea { width: 100%; }
 .info-v { overflow-wrap: anywhere; }
+
+.picks{display:grid;gap:8px;margin:14px 0}.picks h2{font-size:1.1rem;margin:0}
+.prod{display:flex;align-items:center;gap:12px;width:100%;max-width:440px;padding:8px 14px;border:1px solid #16794b40;border-radius:18px;background:#fff;color:#20251f;text-align:left;font:inherit;cursor:pointer;transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+.prod span{flex:1;display:grid}.prod small{opacity:.8}.prod.main{background:#16794b;color:#fff}
+.prod:hover{transform:translateY(-2px)}.prod:active{transform:scale(.97)}.prod:hover .i{transform:translateX(3px)}
+.linkbtn{background:none;border:0;padding:12px 0;font:inherit;text-decoration:underline;color:inherit;cursor:pointer}
+.fees{width:100%;border-collapse:collapse}.fees th,.fees td{padding:8px;border-bottom:1px solid #16794b26;text-align:left}.free{color:#16794b;font-weight:700}
+#fees-modal .ov-body{overflow:auto}.deal{font-weight:700}
