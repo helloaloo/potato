@@ -344,6 +344,7 @@
 
   /* ---------------- Order Now / checkout hook ---------------- */
   function startCheckout(id, trigger) {
+    if(location.protocol==='file:'){alert('Open public/index.html with Live Server on localhost or 127.0.0.1 to place an order.');return;}
     const item = CFG.products[id];
     if (!item) return;
     if (window.DemoStore?.enabled && DemoStore.begin(id)) {

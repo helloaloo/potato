@@ -1,14 +1,13 @@
 (() => {
- const cfg=window.HELLOALOO_CONFIG, key='ha.checkout.cod4';
- const hosted=location.protocol==='https:' && ['helloaloo.web.app','helloaloo.firebaseapp.com','helloaloo.github.io'].includes(location.hostname) &&
+ const cfg=window.HELLOALOO_CONFIG, key='ha.checkout.cod5';
+ const local=["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&["http:","https:"].includes(location.protocol);
+ const hosted=(local||location.protocol==='https:' && ['helloaloo.web.app','helloaloo.firebaseapp.com','helloaloo.github.io'].includes(location.hostname)) &&
    /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.ordersUrl);
- const enabled=hosted || cfg.localDemo &&
-   (location.protocol==='file:' || ['localhost','127.0.0.1','[::1]'].includes(location.hostname));
- const digits=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v%10).join('');
+ const enabled=hosted;
  function begin(id){
    if(!enabled || !Object.hasOwn(cfg.products,id))return false;
    try{
-     sessionStorage.setItem(key,JSON.stringify({id,token:Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''),ref:'DEMO-'+digits(8),until:Date.now()+1800000}));
+     sessionStorage.setItem(key,JSON.stringify({id,token:Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''),until:Date.now()+1800000}));
      return true;
    }catch{return false}
  }
@@ -30,5 +29,5 @@
    if(accuracy>150||d+accuracy>cfg.deliveryRadiusMetres)return 'weak';
    return 'inside';
  }
- window.DemoStore={enabled,hosted,begin,current,digits,distance,classify,finish:()=>sessionStorage.removeItem(key)};
+ window.DemoStore={enabled,hosted,begin,current,distance,classify,finish:()=>sessionStorage.removeItem(key)};
 })();

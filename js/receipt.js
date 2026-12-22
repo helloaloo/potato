@@ -11,7 +11,7 @@ window.demoReceipt=async function(r,t,download){
      c.font='bold '+size+'px system-ui, sans-serif';c.fillStyle=color;c.textAlign=align;c.fillText(v,x,y,width);
    }
    box(0,0,1000,1490,dark?'#1B201C':'#fffaf0',0);box(36,36,928,1418,dark?'#242B25':'white',50);
-   box(70,70,860,82,'#ffce52');label(r.test===false?'COD  /  '+t('due'):r.test?'TEST  /  NO REAL ORDER OR PAYMENT':'DEMO  /  NO REAL ORDER OR PAYMENT',500,124,32,'center','#1b3326');
+   box(70,70,860,82,'#ffce52');label(r.method==='online'?'UPI  /  '+t('paid'):r.test===false?'COD  /  '+t('due'):r.test?'TEST  /  NO REAL ORDER OR PAYMENT':'DEMO  /  NO REAL ORDER OR PAYMENT',500,124,32,'center','#1b3326');
    const mask=document.querySelector('.brand-mascot');
    if(mask?.complete&&mask.naturalWidth&&location.protocol!=='file:')c.drawImage(mask,415,155,170,170);
    label('HelloAloo',500,382,68,'center',green);

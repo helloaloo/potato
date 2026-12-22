@@ -1,6 +1,6 @@
 (() => {
 const rows={
-secure:'Open this demo on localhost or 127.0.0.1 to use GPS.|GPS ke liye demo localhost ya 127.0.0.1 par kholo.|GPS के लिए डेमो localhost या 127.0.0.1 पर खोलें।|GPS માટે ડેમો localhost અથવા 127.0.0.1 પર ખોલો.',
+secure:'Use HTTPS or localhost for GPS.|GPS ke liye demo localhost ya 127.0.0.1 par kholo.|GPS के लिए डेमो localhost या 127.0.0.1 पर खोलें।|GPS માટે ડેમો localhost અથવા 127.0.0.1 પર ખોલો.',
 minimum:'Min. 15 characters, 3 words|Kam se kam 15 characters, 3 shabd|कम से कम 15 अक्षर, 3 शब्द|ઓછામાં ઓછા 15 અક્ષર, 3 શબ્દ',
 receiptError:'Could not generate the PNG. Keep a screenshot of your code.|PNG nahi bani. Code ka screenshot le lo.|PNG नहीं बनी। कोड का स्क्रीनशॉट लें।|PNG બની નથી. કોડનો સ્ક્રીનશૉટ લો.',
 p_normal:'Normal Aloo|Normal Aloo|नॉर्मल आलू|નોર્મલ બટાકા',
@@ -72,11 +72,30 @@ for(const [key,row] of Object.entries(rows)){
 })();
 (() => {
 const messages={
+exitUPI:'Leave payment? Save your reference first. If debited, do not order again.|Payment chhodna hai? ID save karo. Paise kat gaye toh dobara order mat karo.|पहले आईडी सहेजें। पैसे कटे हों तो दोबारा ऑर्डर न करें। बाहर जाएँ?|પહેલાં આઈડી સાચવો. પૈસા કપાયા હોય તો ફરી ઓર્ડર ન કરો. બહાર જશો?',
+
+checkLine:'Check line|Line check karo|नंबर जाँचें|નંબર તપાસો',
+lineConsent:'Check line sends this number to Twilio for network status.|Line check par number Twilio ko jayega.|जाँच के लिए नंबर Twilio को भेजा जाएगा।|તપાસ માટે નંબર Twilio ને મોકલાશે.',
+inactive:'Inactive number. Check the digits.|Number inactive hai. Digits dekho.|नंबर निष्क्रिय है। अंक जाँचें।|નંબર નિષ્ક્રિય છે. અંક તપાસો.',
+lookupFail:'Network status unavailable. Try again.|Network status nahi mila. Retry karo.|नेटवर्क की जानकारी नहीं मिली। फिर कोशिश करें।|નેટવર્કની માહિતી મળી નથી. ફરી તપાસો.',
+lineOK:'Assigned|Assigned|आवंटित|ફાળવેલ',
+lineNote:'Line assigned. Ownership and reachability unverified.|Number assigned hai. Owner aur reachability verify nahi hue.|नंबर आवंटित है। मालिक और उपलब्धता की पुष्टि नहीं हुई।|નંબર ફાળવેલ છે. માલિક અને ઉપલબ્ધતાની ખાતરી નથી.',
+refreshGPS:'Update location|Location update karo|स्थान अपडेट करें|સ્થાન અપડેટ કરો',
+stopGPS:'Cancel location check|Location check roko|जाँच रोकें|તપાસ રોકો',
+payUPI:'Continue with UPI|UPI se aage badho|UPI से आगे बढ़ें|UPI થી આગળ વધો',
+openPay:'Open secure checkout|Checkout kholo|चेकआउट खोलें|ચેકઆઉટ ખોલો',
+payNote:'Pay once. Return here to check payment. If debited, do not pay again. Contact us with your ID.|Ek baar pay karo aur yahan status dekho. Paise kat gaye toh dobara pay mat karo. ID se contact karo.|एक बार भुगतान करें और यहाँ स्थिति देखें। पैसे कटे तो फिर भुगतान न करें। आईडी के साथ संपर्क करें।|એક વાર ચૂકવો અને અહીં સ્થિતિ જુઓ. પૈસા કપાયા હોય તો ફરી ચૂકવશો નહીં. આઈડી સાથે સંપર્ક કરો.',
+checkPay:'Check payment|Payment check karo|भुगतान जाँचें|ચુકવણી તપાસો',
+checkingPay:'Checking payment…|Payment check ho raha hai…|भुगतान जाँच रहे हैं…|ચુકવણી તપાસીએ છીએ…',
+exactOnly:'Amount mismatch. No payment started.|Amount match nahi hua. Payment shuru nahi hua.|राशि नहीं मिली। भुगतान शुरू नहीं हुआ।|રકમ મળતી નથી. ચુકવણી શરૂ થઈ નથી.',
+
 mailIssue:'Order confirmed. Shop alert could not be verified. Contact us with this ID. Do not reorder.|Order confirm hai. Shop alert verify nahi hua. Is ID se contact karo, dobara order mat karo.|ऑर्डर पक्का है। दुकान को सूचना की पुष्टि नहीं हुई। इस आईडी के साथ संपर्क करें, दोबारा ऑर्डर न करें।|ઓર્ડર પાકો છે. દુકાનને સૂચનાની ખાતરી થઈ નથી. આ આઈડી સાથે સંપર્ક કરો, ફરી ઓર્ડર ન કરો.',
-checkNum:'Check number|Check karo|नंबर जाँचें|નંબર ચકાસો',
-formatOK:'Valid format|Format sahi hai|सही प्रारूप|યોગ્ય ફોર્મેટ',
+checkNum:'Use number|Yahi number|यही नंबर|આ નંબર વાપરો',
+phoneNote:'Only the format matches. We may call this number about delivery.|Sirf format sahi hai. Delivery ke liye is number par call aa sakta hai.|सिर्फ़ फ़ॉर्मेट सही है। डिलीवरी के लिए इस नंबर पर कॉल आ सकता है।|માત્ર ફોર્મેટ સાચું છે. ડિલિવરી માટે આ નંબર પર ફોન આવી શકે છે.',
+upiOff:'Unavailable|Abhi band hai|अभी उपलब्ध नहीं|હાલ ઉપલબ્ધ નથી',
+formatOK:'Format OK|Format OK|सही फ़ॉर्मेट|યોગ્ય ફોર્મેટ',
 slowCOD:'Please wait a minute before retrying.|Ek minute baad retry karo.|एक मिनट बाद फिर कोशिश करें।|એક મિનિટ પછી ફરી પ્રયાસ કરો.',
-liveInfo:'Cash on delivery. We check the number format only and may call for delivery. Order details and GPS are saved in Firestore and emailed to HelloAloo via Web3Forms.|COD. Sirf number ka format check hoga. Delivery ke liye call aa sakta hai. Details aur GPS Firestore mein save honge aur Web3Forms se HelloAloo ko email honge.|डिलीवरी पर नकद भुगतान। सिर्फ नंबर का प्रारूप जाँचा जाएगा। डिलीवरी के लिए कॉल आ सकता है। विवरण और GPS Firestore में सहेजे जाएँगे और Web3Forms से HelloAloo को ईमेल किए जाएँगे।|ડિલિવરી વખતે રોકડ ચૂકવો. માત્ર નંબરનું ફોર્મેટ તપાસીએ છીએ. ડિલિવરી માટે ફોન આવી શકે છે. વિગતો અને GPS Firestore માં સાચવી Web3Forms દ્વારા HelloAloo ને ઈમેલ કરાશે.',
+ liveInfo:'We store delivery details and GPS in Firestore and email them via Web3Forms. UPI opens FamGateway.|Details aur GPS Firestore mein save honge aur Web3Forms se email honge. UPI par FamGateway khulega.|पता और GPS Firestore में सुरक्षित होंगे और Web3Forms से ईमेल होंगे। UPI पर FamGateway खुलेगा।|વિગતો અને GPS Firestore માં સચવાશે અને Web3Forms થી ઈમેલ થશે. UPI માટે FamGateway ખૂલશે.',
 
  slow:'Too many requests. Please wait and retry.|Thoda ruk kar phir try karo.|कुछ देर बाद फिर कोशिश करें।|થોડી વાર પછી ફરી પ્રયાસ કરો.',
  service:'No confirmation received. Retry here or contact support before starting a new order.|Confirmation nahi mila. Yahin retry karo ya support se baat karo.|पुष्टि नहीं मिली। यहीं फिर प्रयास करें या सहायता लें।|પુષ્ટિ મળી નથી. અહીં ફરી પ્રયાસ કરો અથવા મદદ લો.',
