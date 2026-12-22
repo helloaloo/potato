@@ -14,7 +14,7 @@
   /* ---------------- Preferences ---------------- */
   const STORAGE_KEY = 'helloaloo.preferences.v1';
   const DEFAULTS = { theme: 'light', lang: 'en', text: 'normal', animations: true, sound: false };
-  const ALLOWED = { theme: ['light', 'dark', 'system'], lang: ['en', 'hi', 'gu'], text: ['normal', 'large'] };
+  const ALLOWED = { theme: ['light', 'dark', 'system'], lang: ['en', 'hing', 'hi', 'gu'], text: ['normal', 'large'] };
 
   const loadPrefs = () => {
     const p = { ...DEFAULTS };
@@ -33,8 +33,8 @@
 
   /* ---------------- Translation ---------------- */
   const vars = {
-    online: CFG.onlinePricePerKg, cod: CFG.codPricePerKg, saving: CFG.onlineSavingPerKg,
-    free: CFG.freeDeliveryLimitKg, maxkg: CFG.maxOnlineQuantityKg, km: CFG.deliveryRadiusMetres / 1000,
+    price: CFG.pricePerKg,
+    maxkg: CFG.maxOnlineQuantityKg, km: CFG.deliveryRadiusMetres / 1000,
     tmin: CFG.minDeliveryMinutes, tmax: CFG.maxDeliveryMinutes, email: CFG.email, year: new Date().getFullYear()
   };
   const t = (key) => {
@@ -44,7 +44,7 @@
   const langHooks = [];
 
   const applyLang = () => {
-    root.lang = prefs.lang;
+    root.lang = prefs.lang === 'hing' ? 'hi-Latn' : prefs.lang;
     $$('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
     $$('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
     $$('[data-i18n-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nLabel)); });
@@ -105,8 +105,8 @@
   /* ---------------- Sound effects (Web Audio, only after a user action) ---------------- */
   let audioCtx = null;
   const NOTES = {
-    tap: [[660, .05]], open: [[523, .07], [784, .09]], close: [[784, .06], [523, .08]],
-    success: [[523, .08], [659, .08], [784, .16]], error: [[240, .14]]
+    product:[[420,.055],[840,.09]], switch:[[900,.042]], change:[[554,.052],[740,.075]], tap: [[660, .05]], open: [[523, .07], [784, .09]], close: [[784, .06], [523, .08]],
+    success: [[659,.11],[988,.21]], error: [[240, .14]]
   };
   const sfx = (kind) => {
     if (!prefs.sound) return;
@@ -116,9 +116,10 @@
       let at = audioCtx.currentTime;
       (NOTES[kind] || NOTES.tap).forEach(([freq, dur]) => {
         const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
-        o.type = 'sine'; o.frequency.value = freq;
+        o.type = 'sine'; o.frequency.setValueAtTime(freq,at);
+        o.frequency.exponentialRampToValueAtTime(freq*(kind==='product'?1.28:.94),at+dur);
         g.gain.setValueAtTime(0.0001, at);
-        g.gain.exponentialRampToValueAtTime(0.06, at + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.035, at + 0.01);
         g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
         o.connect(g); g.connect(audioCtx.destination);
         o.start(at); o.stop(at + dur + 0.02);
@@ -126,17 +127,17 @@
       });
     } catch (e) { /* audio unsupported */ }
   };
-  document.addEventListener('click', (e) => { if (e.target.closest('button, a[href], .seg-row label')) sfx('tap'); });
+  document.addEventListener('click', (e) => { if (e.target.closest('a[href],#to-top')) sfx('tap'); });
 
   /* ---------------- Overlay manager (menu, settings, sheet, policy modal) ---------------- */
   const backdrop = $('#backdrop');
-  let activeOverlay = null; let lastFocus = null; let hideTimer = null;
+  let activeOverlay = null; let lastFocus = null; 
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea, [tabindex]:not([tabindex="-1"])';
 
   const openOverlay = (el, trigger) => {
     if (activeOverlay === el) return;
     if (activeOverlay) closeOverlay(true);
-    clearTimeout(hideTimer);
+    clearTimeout(el.hideTimer);
     activeOverlay = el;
     lastFocus = trigger || document.activeElement;
     el.hidden = false;
@@ -148,7 +149,7 @@
     el.classList.add('open');
     backdrop.classList.add('show');
     if (el.id === 'mobile-menu') $('#menu-btn').setAttribute('aria-expanded', 'true');
-    if (el.id !== 'mobile-menu') sfx('open');
+    if (el.id !== 'mobile-menu') sfx(el.id==='sheet'?'product':'open');
     const first = $(FOCUSABLE, el);
     setTimeout(() => first && first.focus({ preventScroll: true }), 60);
   };
@@ -164,7 +165,7 @@
     if (el.id === 'mobile-menu') $('#menu-btn').setAttribute('aria-expanded', 'false');
     else sfx('close');
     const done = () => { el.hidden = true; };
-    if (immediate || !motionOn()) done(); else hideTimer = setTimeout(done, 420);
+    if (immediate || !motionOn()) done(); else el.hideTimer = setTimeout(done, 420);
     if (restoreFocus && lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   };
 
@@ -281,6 +282,7 @@
 
   const changePref = (key, value) => {
     prefs[key] = value;
+    sfx(key==='lang'||key==='theme'?'change':'switch');
     savePrefs();
     if (key === 'theme') { brief('theme-anim', 450); applyTheme(); }
     else if (key === 'text') { applyText(); requestAnimationFrame(movePill); }
@@ -335,16 +337,21 @@
    * session, verified pricing from config/server, then redirect to checkout). Never trust
    * client-side prices. Until then, a "coming soon" sheet is shown and no order is simulated.
    */
-  function startCheckout(trigger) {
+  function startCheckout(id, trigger) {
+    const item = CFG.products[id];
+    if (!item) return;
     if (CFG.checkoutEnabled) {
       // TODO (Phase 2): initialise the secure checkout session here, then navigate.
-      window.location.assign(CFG.checkoutUrl);
+      window.location.assign(item.checkoutUrl);
       return;
     }
+    $('#sheet-title').dataset.i18n = 'sheet.' + id;
+    $('#sheet-title').textContent = t('sheet.' + id);
+    $('#sheet-prod').src = item.image;
     openOverlay($('#sheet'), trigger);
   }
   window.startCheckout = startCheckout;
-  $$('[data-action="order"]').forEach((b) => b.addEventListener('click', (e) => startCheckout(e.currentTarget)));
+  $$('[data-action="order"]').forEach((b) => b.addEventListener('click', (e) => startCheckout(e.currentTarget.dataset.product, e.currentTarget)));
   $('[data-action="sheet-contact"]').addEventListener('click', () => {
     closeOverlay(false, false);
     setTimeout(() => goTo('#contact-us'), motionOn() ? 120 : 0);
@@ -353,8 +360,46 @@
   /* ---------------- Config-driven links ---------------- */
   const mail = $('#email-link'); if (mail) { mail.href = 'mailto:' + CFG.email; mail.textContent = CFG.email; }
   $$('.email-text').forEach((a) => { a.href = 'mailto:' + CFG.email; a.textContent = CFG.email; });
-  const dir = $('#directions-btn'); if (dir) dir.href = CFG.mapsUrl;
+  const PR = window.HelloAlooPricing;
+  const renderFees = () => {
+    const row = (q, f) => `<tr><td>${q} ${typeof q==='number'?t('kg'):''}</td><td class="${f ? '' : 'free'}">${f ? '\u20B9' + f : t('free')}</td></tr>`;
+    $('.fees tbody').innerHTML = Object.keys(CFG.delivery.charges).map(Number).sort((a, b) => a - b).map((g) => row(g / 1000, PR.getDeliveryCharge(g))).join('') + row(t('above5'), 0);
+    $('#deal').hidden = !Object.keys(CFG.products).every((id) => ['online', 'cod'].every((m) => PR.calculateOrderTotal(id, 1000, m) === PR.calculateOrderTotal(id, 1500, m)));
+  };
+  langHooks.push(renderFees);
+  $('#fees-open').addEventListener('click', (e) => openOverlay($('#fees-modal'), e.currentTarget));
 
+  $$('[data-fees]').forEach(b=>b.onclick=()=>openOverlay($('#fees-modal'),b));
+  const url=CFG.siteUrl;
+  const message=()=> 'HelloAloo • '+t('hero.h1a')+' '+t('hero.h1b')+'\n'+t('pitch')+'\n'+url;
+  $('#share-open').onclick=e=>{
+    $('#wa').href='https://wa.me/?text='+encodeURIComponent(message());
+    $('#native').hidden=!navigator.share;
+    $('#manual').hidden=true;
+    $('#copied').textContent='';
+    openOverlay($('#share'),e.currentTarget);
+  };
+  function manual(value){
+    $('#copied').textContent=t('manual');
+    const area=$('#manual');
+    area.hidden=false;
+    area.value=value;
+    area.select();
+  }
+  $('#native').onclick=async()=>{
+    try {await navigator.share({title:'HelloAloo',text:t('pitch'),url});}
+    catch(e){if(e.name!=='AbortError')manual(message());}
+  };
+  async function copy(value){
+    try{
+      await navigator.clipboard.writeText(value);
+      $('#manual').hidden=true;
+      $('#copied').textContent=t('copied');
+      sfx('success');
+    }catch{manual(value);}
+  }
+  $('#copylink').onclick=()=>copy(url);
+  $('#copymsg').onclick=()=>copy(message());
   /* ---------------- Public API for contact.js ---------------- */
   window.HelloAloo = { t, sfx, motionOn, onLangChange: (fn) => langHooks.push(fn) };
 
