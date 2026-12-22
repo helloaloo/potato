@@ -13,12 +13,6 @@ qty:'Quantity|Kitna|मात्रा|જથ્થો',
 pay:'Payment|Payment|भुगतान|ચુકવણી',
 where:'Where should we deliver?|Delivery kahan karein?|डिलीवरी कहाँ करें?|ડિલિવરી ક્યાં કરીએ?',
 receiver:'Receiver’s full name|Lene wale ka naam|लेने वाले का पूरा नाम|મેળવનારનું પૂરું નામ',
-send:'Send OTP|OTP bhejo|OTP भेजें|OTP મોકલો',
-enter:'Enter demo OTP|Demo OTP daalo|डेमो OTP डालें|ડેમો OTP લખો',
-verify:'Verify|Verify karo|जाँचें|ચકાસો',
-resend:'Resend OTP|Phir bhejo|फिर भेजें|ફરી મોકલો',
-wrong:'Incorrect code. Try again.|Code galat hai. Phir try karo.|गलत कोड। फिर कोशिश करें।|ખોટો કોડ. ફરી પ્રયાસ કરો.',
-expired:'Request a fresh OTP.|Naya OTP lo.|नया OTP लें।|નવો OTP લો.',
 verified:'Verified|Verified|सत्यापित|ચકાસેલ',
 change:'Change number|Number badlo|नंबर बदलें|નંબર બદલો',
 detect:'Detect my location|Meri location check karo|मेरी लोकेशन जाँचें|મારું સ્થાન તપાસો',
@@ -75,4 +69,21 @@ for(const [key,row] of Object.entries(rows)){
  const v=row.split('|');
  ['en','hing','hi','gu'].forEach((l,i)=>HELLOALOO_TRANSLATIONS[l][key]=v[i]);
 }
+})();
+(() => {
+const messages={
+mailIssue:'Order confirmed. Shop alert could not be verified. Contact us with this ID. Do not reorder.|Order confirm hai. Shop alert verify nahi hua. Is ID se contact karo, dobara order mat karo.|ऑर्डर पक्का है। दुकान को सूचना की पुष्टि नहीं हुई। इस आईडी के साथ संपर्क करें, दोबारा ऑर्डर न करें।|ઓર્ડર પાકો છે. દુકાનને સૂચનાની ખાતરી થઈ નથી. આ આઈડી સાથે સંપર્ક કરો, ફરી ઓર્ડર ન કરો.',
+checkNum:'Check number|Check karo|नंबर जाँचें|નંબર ચકાસો',
+formatOK:'Valid format|Format sahi hai|सही प्रारूप|યોગ્ય ફોર્મેટ',
+slowCOD:'Please wait a minute before retrying.|Ek minute baad retry karo.|एक मिनट बाद फिर कोशिश करें।|એક મિનિટ પછી ફરી પ્રયાસ કરો.',
+liveInfo:'Cash on delivery. We check the number format only and may call for delivery. Order details and GPS are saved in Firestore and emailed to HelloAloo via Web3Forms.|COD. Sirf number ka format check hoga. Delivery ke liye call aa sakta hai. Details aur GPS Firestore mein save honge aur Web3Forms se HelloAloo ko email honge.|डिलीवरी पर नकद भुगतान। सिर्फ नंबर का प्रारूप जाँचा जाएगा। डिलीवरी के लिए कॉल आ सकता है। विवरण और GPS Firestore में सहेजे जाएँगे और Web3Forms से HelloAloo को ईमेल किए जाएँगे।|ડિલિવરી વખતે રોકડ ચૂકવો. માત્ર નંબરનું ફોર્મેટ તપાસીએ છીએ. ડિલિવરી માટે ફોન આવી શકે છે. વિગતો અને GPS Firestore માં સાચવી Web3Forms દ્વારા HelloAloo ને ઈમેલ કરાશે.',
+
+ slow:'Too many requests. Please wait and retry.|Thoda ruk kar phir try karo.|कुछ देर बाद फिर कोशिश करें।|થોડી વાર પછી ફરી પ્રયાસ કરો.',
+ service:'No confirmation received. Retry here or contact support before starting a new order.|Confirmation nahi mila. Yahin retry karo ya support se baat karo.|पुष्टि नहीं मिली। यहीं फिर प्रयास करें या सहायता लें।|પુષ્ટિ મળી નથી. અહીં ફરી પ્રયાસ કરો અથવા મદદ લો.',
+ saving:'Saving order…|Order save ho raha hai…|ऑर्डर सहेज रहे हैं…|ઓર્ડર સાચવી રહ્યા છીએ…',
+ notConfirmed:'Confirmation unavailable|Confirmation nahi mila|पुष्टि नहीं मिली|પુષ્ટિ મળી નથી',
+ exitFlow:'Leave checkout?|Checkout se bahar jaana hai?|चेकआउट छोड़ें?|ચેકઆઉટ છોડવું છે?',
+ expiredFlow:'Checkout expired. Start from home.|Checkout expire hua. Home se start karo.|समय समाप्त। होम से शुरू करें।|સમય પૂરો થયો. હોમથી શરૂ કરો.'
+};
+for(const [k,row] of Object.entries(messages))row.split('|').forEach((v,i)=>HELLOALOO_TRANSLATIONS[['en','hing','hi','gu'][i]][k]=v);
 })();

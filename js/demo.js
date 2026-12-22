@@ -1,13 +1,14 @@
-// Local preview only. No API calls, auth tokens or merchant credentials.
 (() => {
- const cfg=window.HELLOALOO_CONFIG, key='ha.checkout.v2';
- const enabled=cfg.localDemo && !cfg.checkoutEnabled &&
+ const cfg=window.HELLOALOO_CONFIG, key='ha.checkout.cod4';
+ const hosted=location.protocol==='https:' && ['helloaloo.web.app','helloaloo.firebaseapp.com','helloaloo.github.io'].includes(location.hostname) &&
+   /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.ordersUrl);
+ const enabled=hosted || cfg.localDemo &&
    (location.protocol==='file:' || ['localhost','127.0.0.1','[::1]'].includes(location.hostname));
  const digits=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v%10).join('');
  function begin(id){
    if(!enabled || !Object.hasOwn(cfg.products,id))return false;
    try{
-     sessionStorage.setItem(key,JSON.stringify({id,ref:'DEMO-'+digits(8),until:Date.now()+1800000}));
+     sessionStorage.setItem(key,JSON.stringify({id,token:Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''),ref:'DEMO-'+digits(8),until:Date.now()+1800000}));
      return true;
    }catch{return false}
  }
@@ -29,13 +30,5 @@
    if(accuracy>150||d+accuracy>cfg.deliveryRadiusMetres)return 'weak';
    return 'inside';
  }
- function otp(){
-   const code=digits(6), expires=Date.now()+180000;let tries=5;
-   return {code,check(v){
-     if(Date.now()>=expires||tries<=0)return 'expired';
-     if(code===v){tries=0;return 'ok'}
-     return --tries?'wrong':'expired';
-   }};
- }
- window.DemoStore={enabled,begin,current,digits,distance,classify,otp,finish:()=>sessionStorage.removeItem(key)};
+ window.DemoStore={enabled,hosted,begin,current,digits,distance,classify,finish:()=>sessionStorage.removeItem(key)};
 })();
