@@ -18,10 +18,11 @@ window.HELLOALOO_CONFIG = Object.freeze({
   minDeliveryMinutes: 20,
   maxDeliveryMinutes: 30,
 
-  // Phase 2 switch. Keep false until ./checkout.html exists.
+  // Demo is restricted to local preview. Production checkout is unavailable.
   products:{normal:{id:'normal',name:'Normal Aloo',onlinePricePerKg:20,codPricePerKg:20,checkoutUrl:'./normal-aloo.html',image:'assets/images/normal-aloo.webp'},baby:{id:'baby',name:'Baby Aloo',onlinePricePerKg:20,codPricePerKg:20,checkoutUrl:'./baby-aloo.html',image:'assets/images/baby-aloo.webp'},red:{id:'red',name:'Red Aloo',onlinePricePerKg:20,codPricePerKg:20,checkoutUrl:'./red-aloo.html',image:'assets/images/red-aloo.webp'}},
   delivery:{min:1000,max:15000,step:500,freeAbove:5000,charges:{1000:10,1500:0,2000:5,2500:0,3000:5,3500:0,4000:5,4500:0,5000:5}},
   checkoutEnabled: false,
+  localDemo: true,
 
   // Web3Forms (contact enquiries only). The access key is public by design.
   web3forms: {

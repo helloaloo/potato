@@ -203,6 +203,10 @@
     pill.style.width = a.offsetWidth + 'px';
     pill.style.transform = `translateX(${a.offsetLeft}px)`;
   }
+  const isCheckout=!!document.body.dataset.product;
+  let activePolicy=null;
+  let goTo;
+  function homeNav(){
   const setActive = (id) => {
     currentId = id;
     [...navLinks, ...menuLinks].forEach((a) => {
@@ -235,7 +239,7 @@
   window.addEventListener('resize', () => { movePill(); onScroll(); });
   window.addEventListener('hashchange', onScroll);
 
-  const goTo = (hash) => {
+  goTo = (hash) => {
     const target = document.getElementById(hash.replace('#', ''));
     if (!target) return;
     if (location.hash !== hash) location.hash = hash; // native scroll + history entry
@@ -265,6 +269,11 @@
     $$('.reveal').forEach((el) => el.classList.add('in'));
   }
 
+  setActive('potato');
+  onScroll();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(movePill);
+  }
+  if(!isCheckout)homeNav();
   /* ---------------- Settings drawer ---------------- */
   const syncSettingsUI = () => {
     $$('.seg').forEach((g) => {
@@ -308,7 +317,11 @@
   $('#settings-btn').addEventListener('click', (e) => openOverlay($('#settings'), e.currentTarget));
 
   /* ---------------- Policies ---------------- */
-  let activePolicy = null;
+  if(isCheckout){
+    window.HelloAloo = {t,sfx,motionOn,onLangChange:fn=>langHooks.push(fn)};
+    applyTheme(); applyText(); applyMotion(); applyLang(); syncSettingsUI();
+    return;
+  }
   function renderPolicy(key) {
     $('#policy-title').textContent = t('pol.' + key);
     const body = $('#policy-body');
@@ -330,19 +343,11 @@
   }));
 
   /* ---------------- Order Now / checkout hook ---------------- */
-  /**
-   * startCheckout() - single entry point for every "Order Now" button.
-   * PHASE 2 INTEGRATION POINT: when checkout exists, set checkoutEnabled to true in config.js.
-   * This is where a secure backend checkout session must be created first (server-side
-   * session, verified pricing from config/server, then redirect to checkout). Never trust
-   * client-side prices. Until then, a "coming soon" sheet is shown and no order is simulated.
-   */
   function startCheckout(id, trigger) {
     const item = CFG.products[id];
     if (!item) return;
-    if (CFG.checkoutEnabled) {
-      // TODO (Phase 2): initialise the secure checkout session here, then navigate.
-      window.location.assign(item.checkoutUrl);
+    if (window.DemoStore?.enabled && DemoStore.begin(id)) {
+      location.assign(item.checkoutUrl);
       return;
     }
     $('#sheet-title').dataset.i18n = 'sheet.' + id;
@@ -405,7 +410,4 @@
 
   /* ---------------- Init ---------------- */
   applyTheme(); applyText(); applyMotion(); applyLang(); syncSettingsUI();
-  setActive('potato');
-  onScroll();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(movePill);
 })();
