@@ -143,3 +143,10 @@
 .checkout #view .otpWrap:focus-within b.cursor {background:var(--green-soft)}
 .checkout .phone {flex-wrap:wrap}
 .checkout .phone .phoneinput {flex:1 0 min(100%, 12.5rem)}
+.checkout .checked-format,.checkout .phone-note{font-size:.86rem;color:var(--ink-2)}
+.checkout .phone-note{margin:.25rem 0;line-height:1.55}
+.checkout #phoneErr,.checkout #verifyMsg{overflow-wrap:anywhere}
+.checkout #payLink{display:flex;text-decoration:none;justify-content:center;align-items:center}
+.checkout .methods label{overflow-wrap:anywhere}
+.checkout #location .good{display:block}
+.checkout #location #stopGPS{margin-block:4px}
