@@ -344,7 +344,7 @@
 
   /* ---------------- Order Now / checkout hook ---------------- */
   function startCheckout(id, trigger) {
-    if(location.protocol==='file:'){alert('Open public/index.html with Live Server on localhost or 127.0.0.1 to place an order.');return;}
+    if(location.protocol==='file:'){alert('Open site/index.html with Live Server on localhost or 127.0.0.1 to place an order.');return;}
     const item = CFG.products[id];
     if (!item) return;
     if (window.DemoStore?.enabled && DemoStore.begin(id)) {
@@ -376,7 +376,17 @@
   $('#fees-open').addEventListener('click', (e) => openOverlay($('#fees-modal'), e.currentTarget));
 
   $$('[data-fees]').forEach(b=>b.onclick=()=>openOverlay($('#fees-modal'),b));
-  const url=CFG.siteUrl;
+  // Don't advertise UPI until the merchant has enabled it.
+  if(typeof location!=='undefined' && location.protocol==='https:' && location.href){
+    fetch(CFG.ordersUrl,{method:'POST',body:JSON.stringify({action:'capabilities'}),credentials:'omit'})
+     .then(r=>r.json()).then(r=>{
+      if(r.ok&&r.upi===true){
+       const updatePay=()=>{const tag=document.querySelector('[data-i18n="price.pay"]');if(tag)tag.textContent=t('price.pay')+' · UPI'};
+       langHooks.push(updatePay);updatePay();
+      }
+     }).catch(()=>{});
+  }
+  const url=typeof location!=="undefined" && location.protocol==="https:" && location.href ? new URL("./",location.href).href : CFG.siteUrl;
   const message=()=> 'HelloAloo • '+t('hero.h1a')+' '+t('hero.h1b')+'\n'+t('pitch')+'\n'+url;
   $('#share-open').onclick=e=>{
     $('#wa').href='https://wa.me/?text='+encodeURIComponent(message());

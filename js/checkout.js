@@ -193,7 +193,17 @@ function bill(){
  const {sub,fee,total}=totals();
  return '<div class="bill"><p>'+t('p_'+id)+' · '+kg(state.grams)+' × '+t('rate')+'<b>'+money(sub)+'</b></p><p>'+t('fees.fee')+'<b>'+ (fee?money(fee):t('free'))+'</b></p><p>'+t('total')+'<strong>'+money(total)+'</strong></p></div>';
 }
+let upiAvailable=false,checkingGateway=false;
+function refreshPayments(){
+ if(checkingGateway)return;
+ checkingGateway=true;
+ CODOrders.call({action:'capabilities'}).then(r=>{upiAvailable=r.upi===true}).catch(()=>{upiAvailable=false}).finally(()=>{
+  checkingGateway=false;
+  if(mode==='method'&&panel.open&&!locked)payment()
+ });
+}
 function quantity(){
+ refreshPayments();
  const d=cfg.delivery;let options='';
  for(let g=d.min;g<=d.max;g+=d.step)options+='<label><input type="radio" name="grams" value="'+g+'" '+(state.grams===g?'checked':'')+'><span>'+kg(g)+'<small>'+money(price.calculateProductSubtotal(id,g,'online'))+'</small></span></label>';
  view.innerHTML='<h1 tabindex="-1">'+t('how')+'</h1><div class="split"><span class="verified">'+masked()+'</span>'+button('edit',t('edit'),'text')+'</div><small>'+t('fees.intro')+'</small><div id="options">'+options+'</div><a class="text" href="./index.html#contact-us">'+t('hero.bulk')+'</a><div id="summary"></div>';
@@ -212,9 +222,10 @@ function update(){
 function payment(){
  if(!coords||Math.abs(Date.now()-coords.at)>540000){close();state.location='';state.agree=false;move(0);$('detect').click();return}
  mode='method';progress(2);
- const options=['cod','online'].map(m=>'<label><input type="radio" name="method" value="'+m+'" '+(state.method===m?'checked':'')+'>'+icon(m==='online'?'bolt':'rupee')+t(m)+'</label>').join('');
+ if(!upiAvailable)state.method='cod';
+ const options=['cod','online'].map(m=>'<label><input type="radio" name="method" value="'+m+'" '+(state.method===m?'checked':'')+(m==='online'&&!upiAvailable?' disabled':'')+'>'+icon(m==='online'?'bolt':'rupee')+t(m)+(m==='online'&&!upiAvailable?' ('+(checkingGateway?'…':t('upiOff'))+')':'')+'</label>').join('');
  show('<div class="methods">'+options+'</div>'+bill()+button('go',t(state.method==='cod'?'codGo':'payUPI')+' · '+money(totals().total)), 'HelloAloo · '+t('complete'));
- panel.querySelectorAll('[name=method]').forEach(r=>r.onchange=()=>{state.method=r.value;payment();panel.querySelector(':checked')?.focus()});
+ panel.querySelectorAll('[name=method]').forEach(r=>r.onchange=()=>{if(r.value==='online'&&!upiAvailable)return;state.method=r.value;payment();panel.querySelector(':checked')?.focus()});
  bind('go',()=>state.method==='cod'?confirmOrder():beginUPI());
 }
 async function beginUPI(){
