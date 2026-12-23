@@ -1,0 +1,237 @@
+'use strict'
+const $=id=>document.getElementById(id),app=$('app'),sheet=$('sheet'),asset='../assets/images/'
+const icons={
+ Home:'M3 10L12 3 21 10V21H15V14H9V21H3Z', Orders:'M3 7L12 2 21 7V17L12 22 3 17ZM3 7L12 12 21 7M12 12V22M7 5L16 10',
+ Partners:'M15 8A4 4 0 1 1 7 8 4 4 0 1 1 15 8M3 21V19Q3 15 11 15T19 19V21M18 5Q24 8 18 11',
+ History:'M3 11A9 9 0 1 1 4 17M3 4V11H9M12 7V12L16 14',
+ Settings:'M3 6H9M13 6H21M3 18H13M17 18H21M3 12H5M9 12H21M13 6A2 2 0 1 1 9 6 2 2 0 1 1 13 6M9 12A2 2 0 1 1 5 12 2 2 0 1 1 9 12M17 18A2 2 0 1 1 13 18 2 2 0 1 1 17 18',
+ plus:'M5 12H19M12 5V19',close:'M6 6L18 18M18 6L6 18',next:'M9 5L16 12 9 19',check:'M4 12L10 18 21 6',
+ bell:'M5 10A7 7 0 0 1 19 10V14L21 18H3L5 14ZM10 21H14',refresh:'M21 11A9 9 0 1 0 19 18M21 4V11H14',
+ cash:'M6 4H18M6 9H18M7 4Q19 4 14 11Q12 14 7 14L15 22',pin:'M12 22Q4 14 4 10A8 8 0 1 1 20 10Q20 14 12 22M15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10',
+ phone:'M5 3H9L10 8 7 10Q9 15 14 17L16 14 21 15V19Q21 22 16 21Q4 18 3 7Q2 3 5 3Z'
+}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="'+icons[k]+'"/></svg>'
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const btn=(a,t,i='',cl='',id='')=>`<button type="button" class="${cl}" data-act="${a}" data-id="${esc(id)}" aria-label="${esc(t||i)}">${i?icon(i):''}${t}</button>`
+const brand=`<div class="brand"><img src="../icon-192.png" alt="" width="44"><div><span>Hello</span>Aloo<small>DELIVERY SYSTEM</small></div></div>`
+const parcel='<div class="parcel" aria-hidden="true"><i></i><i></i><i></i></div>'
+const art='<div class="art"><img src="'+asset+'HelloAloo-Navbar.webp" alt="HelloAloo mascot">'+parcel+'</div>'
+let api,auth,account,S,busy=false,selected='',page='Home',historyRows=[],toastTimer,invite=new URLSearchParams(location.hash.slice(1)).get('invite'),pending=new URLSearchParams(location.hash.slice(1)).get('order'),delta=0,watch=null,lastGps=0,gpsText='',syncAt=0,installEvent,ctx
+const errors={denied:'Access denied. Use the invited Google account.',invite:'Invitation expired. Ask the owner to resend.',login:'Please sign in again.',disabled:'Run setupDelivery first.',conflict:'Another update arrived. Refresh and try again.',expired:'Offer expired. Refreshing orders.',invalid:'Invalid code',locked:'Too many attempts. Try after 5 minutes.',mail:'Invite saved. Email failed. Use Resend.',email:'Invalid or already registered email.',capacity:'Partner inactive or already at capacity.',handover:'Delivery in progress. Arrange a handover and reassign first.',cash:'Confirm cash collection first.',details:'Check name and 10-digit mobile number.',stage:'Check the order stage and code.',service:'Check connection and backend deployment. Refresh before retrying.'}
+const dark=()=>document.documentElement.classList.toggle('dark',localStorage.haDark==='yes')
+dark()
+function toast(t){clearTimeout(toastTimer);$('toast').textContent=t;toastTimer=setTimeout(()=>$('toast').textContent='',4800)}
+function hint(t){if(sheet.open&&$('hint'))$('hint').textContent=t;else toast(t)}
+function login(t=''){
+ app.innerHTML=`<div class="login"><article class="panel stack">${brand}${art}<h1>${invite?'Join the team':'Welcome back'}</h1><p>${invite?'Use the Google account that received your invitation.':'Sign in to manage HelloAloo deliveries in Shahpur.'}</p><button data-act="login" class="primary" ${api?'':'disabled'}>${api?'Continue with Google':'Connecting…'}</button><small>Owners and invited delivery partners only</small><p role="alert" class="error">${esc(t)}</p></article></div>`
+}
+async function boot(){
+ login()
+ try{
+ const [core,a]=await Promise.all(['app','auth'].map(n=>import('https://www.gstatic.com/firebasejs/12.7.0/firebase-'+n+'.js')))
+ api=a;auth=a.getAuth(core.initializeApp(HelloFirebase))
+ a.onAuthStateChanged(auth,async u=>{
+ account=u
+ if(!u){historyRows=[];page='Home';S=null;sheet.close();stopGps();login();return}
+ await send(invite?'join':'sync',invite?{invite}:{})
+ })
+ }catch{login('Google sign-in could not load. Check your internet and reload.')}
+}
+async function send(op,data={},silent=false){
+ if(!account)return false
+ if(busy&&silent)return false
+ if(busy){hint('Updating orders. Please try again in a moment.');return false}
+ busy=true
+ const current=account
+ if(!silent){document.body.setAttribute('aria-busy','true');document.querySelectorAll('button').forEach(b=>b.disabled=true)}
+ try{
+ const token=await current.getIdToken()
+ const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',credentials:'omit',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delivery',auth:token,op,...data})})
+ const r=await res.json()
+ if(current!==account)return false
+ if(!r.ok)throw Error(r.code)
+ if(op==='join'){invite=null;history.replaceState(null,'',location.pathname)}
+ const prev=S;S=r;syncAt=Date.now();delta=r.now-syncAt
+ if(op==='history')historyRows=r.history
+ track()
+ if(!silent||!prev||JSON.stringify([prev.orders,prev.team,prev.gps,prev.active,prev.ownerDuty])!==JSON.stringify([r.orders,r.team,r.gps,r.active,r.ownerDuty]))render()
+ if(pending){
+ const id=pending;pending='';history.replaceState(null,'',location.pathname)
+ if(S.owner&&!S.orders.some(o=>o.ref===id)&&op!=='history'){pending=id;page='History';setTimeout(()=>send('history'),50)}
+ else openOrder(id)
+ }
+ if(r.problem){bad(r.problem);return false}
+ if(op==='verify'){success();return true}
+ if(selected&&sheet.open){
+ const item=S.orders.find(t=>t.ref===selected),old=prev?.orders.find(t=>t.ref===selected)
+ if(!item){if(!historyRows.some(t=>t.ref===selected)){sheet.close();toast('Order is no longer active.')}}
+ else if(!silent||item.deliveryStatus!==old?.deliveryStatus||item.assignedPartnerUid!==old?.assignedPartnerUid)openOrder(selected)
+ else if($('location'))$('location').innerHTML=S.gps?.[item.assignedPartnerUid]?map(S.gps[item.assignedPartnerUid],true):'Partner location unavailable'
+ }
+ return true
+ }catch(e){
+ const msg=errors[e.message]||errors.service
+ if(!S||['login','disabled'].includes(e.message)||(e.message==='denied'&&op==='sync')){
+ historyRows=[];page='Home';
+ S=null;sheet.close();stopGps();login(msg)
+ }else if(['locked','invalid'].includes(e.message))bad(e.message)
+ else{hint(msg);if(['expired','conflict'].includes(e.message))setTimeout(()=>send('sync'),300)}
+ return false
+ }finally{busy=false;document.body.removeAttribute('aria-busy');document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+const labels={OFFERED:'Offered',ACCEPTED:'Accepted',WAITING:'Waiting',PICKED_UP:'Picked up',ON_ROUTE:'On route',DELIVERED:'Delivered',CANCELLED:'Cancelled'}
+const pill=o=>`<span class="pill ${['OFFERED','WAITING'].includes(o.deliveryStatus)?'amber':''}">${labels[o.deliveryStatus]||esc(o.status)}${o.deliveryStatus==='OFFERED'?' <span data-until="'+o.expiresAt+'"></span>':''}</span>`
+const assigned=o=>S.owner&&o.assignedPartnerUid===S.uid?'You':S.team?.find(p=>p.uid&&p.uid===o.assignedPartnerUid)?.name||o.assignedOwner||'Unassigned'
+const date=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
+const pic=o=>asset+({Baby:'baby',Red:'red'}[o.product?.split(' ')[0]]||'normal')+'-aloo.webp'
+function rows(list){
+ return list.length?list.map(o=>`<button class="order" data-act="order" data-id="${esc(o.ref)}"><img src="${pic(o)}" alt=""><div class="grow"><b>${esc(o.product)} · ${o.grams/1000} kg</b><small>#${esc(o.ref.slice(-6))} · ${date(o.at)}</small><p>${esc(S.owner?assigned(o):o.name||'New delivery')}</p></div><div class="right">${pill(o)}<p>₹${o.total} · ${o.method==='cod'?'COD':'UPI'}</p></div>${icon('next')}</button>`).join(''):'<div class="panel empty"><img src="../icon-192.png" alt=""><h3>No orders here yet</h3><p>New deliveries will appear here.</p></div>'
+}
+const stats=items=>'<div class="stats">'+items.map(([i,n,t])=>`<div class="panel"><div class="tile">${icon(i)}</div><div><small>${t}</small><b>${n}</b></div></div>`).join('')+'</div>'
+const duty=()=>`<button type="button" data-act="duty" role="switch" aria-label="Delivery availability" aria-checked="${!!S.active}" class="toggle ${S.active?'on':''}"><i></i>${S.active?'Active':'Inactive'}</button>`
+function home(){
+ const l=S.orders,n=l.filter(o=>o.deliveryStatus==='ON_ROUTE').length,a=S.team?.filter(p=>p.active).length
+ return `<div class="hero"><div><span class="eyebrow">Shahpur · Ahmedabad</span><h1>${S.owner?'Delivery overview':S.active?'Ready to deliver':'You’re inactive'}</h1><p>${S.owner?(l.filter(o=>!o.assignedPartnerUid).length+' waiting for a partner'):(S.active?'New offers expire in 60 seconds.':'New offers are paused.')}</p>${S.owner?'<div class="row wrap">'+duty()+btn('invite','Add partner','plus','sun')+'</div>':duty()}</div><img src="${asset}HelloAloo-Navbar.webp" alt="">${parcel}</div>
+ ${S.owner?'<div class="duty-note"><b>My deliveries · '+l.filter(t=>t.assignedPartnerUid===S.uid).length+'</b><span>'+(S.active?'Random offers on · 60s to accept':'Random offers off · Owner alerts on')+'</span></div>':''}
+ ${stats([['Orders',l.length,S.owner?'Open orders':'My orders'],['pin',n,'On route'],S.owner?['Partners',a,'Active team']:['cash','₹'+l.reduce((n,o)=>n+(o.method==='cod'?o.total:0),0),'COD due']])}
+ ${!S.owner&&!S.paired?btn('device','Enable notifications','bell','primary'):''}
+ <div class="spread space"><h2>Live orders</h2>${btn('Orders','View all','next','plain')}</div><div class="stack">${rows(l.slice(0,6))}</div>`
+}
+function team(){
+ return `<div class="spread wrap space"><h2>Delivery partners</h2>${btn('invite','Add partner','plus','primary')}</div><div class="stack">${S.team.map(p=>{
+ const pos=p.uid&&S.gps[p.uid],num=S.orders.filter(o=>p.uid&&o.assignedPartnerUid===p.uid).length
+ return `<div class="panel stack"><div class="row"><div class="avatar">${esc(p.name[0])}</div><div class="grow"><h3>${esc(p.name)}</h3><small>${esc(p.email)} · +91 ${esc(p.phone)}</small></div><span class="pill">${p.state==='Joined'?p.active?'Active':'Inactive':p.state}</span></div><p>${num}/3 orders · Alerts ${p.paired?'on':'off'}</p>${pos?map(pos,true):''}<div class="row wrap">${['edit',p.state==='Invited'?'resend':p.state==='Joined'?'suspend':'resume','remove'].map(k=>btn(k,k[0].toUpperCase()+k.slice(1),'',k==='remove'?'danger':'',p.id)).join('')}</div></div>`
+ }).join('')||'<p>Invite your first partner to begin.</p>'}</div>`
+}
+function map(c,partner=false){return `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps?q=${Number(c.lat)},${Number(c.lon)}">${icon('pin')}${partner?'Partner GPS · '+date(c.at):'Open Maps'}</a>`}
+function settings(){
+ const lang='<label>Dashboard language<select id="lang">'+['English','Hinglish','हिन्दी','ગુજરાતી'].map((x,i)=>'<option value="'+i+'" '+(Number(localStorage.haDeliveryLang||0)===i?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
+ return `<div class="stack"><h2>Settings</h2><div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty()+'<a class="btn" href="../alerts/">Manage owner alerts</a>':duty()+btn('device','Connect this phone','bell')+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${installEvent?btn('install','Install HelloAloo'):''}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join(''):''}</div>`
+}
+function render(){
+ if(!S)return
+ const pages=['Home','Orders',...(S.owner?['Partners']:[]),'History','Settings']
+ const list=page==='History'?historyRows:S.orders
+ const filter=$('filter')?.value||''
+ app.innerHTML=`<aside>${brand}<nav>${pages.map(k=>btn(k,k,k,page===k?'sel':'')).join('')}</nav><div class="foot" style="margin-top:auto"><b>${S.owner?'Owner':'Delivery partner'}</b><br><small>Shahpur, Ahmedabad</small></div></aside>
+ <main><header class="spread"><div class="desktop"><span class="eyebrow">HelloAloo / ${page}</span><h2>${S.owner?'Owner dashboard':'Partner dashboard'}</h2></div>${brand}<div class="row">${btn('refresh','','refresh','round')}${btn('Settings',esc(S.email[0].toUpperCase()),'','avatar')}</div></header>
+ ${page==='Home'?home():page==='Settings'?settings():page==='Partners'?team():`<div class="stack"><h2>${page}</h2>${page==='History'?'<small>Completed or closed orders among the latest 100 orders</small>'+stats([['check',list.filter(o=>o.status==='RECEIVED').length,'Delivered'],['cash','₹'+list.reduce((n,o)=>n+(o.status==='RECEIVED'&&o.method==='cod'?o.total:0),0),'COD taken'],['Orders',list.reduce((n,o)=>n+(o.status==='RECEIVED'?o.grams/1000:0),0),'Kg delivered']]):''}<input id="filter" type="search" placeholder="Search orders" value="${esc(filter)}"><div id="rows" class="stack">${rows(list)}</div></div>`}
+ <p class="space"><small id="sync"></small> <small id="gps"></small></p></main>`
+ translate(app)
+ if($('lang'))$('lang').onchange=e=>{localStorage.haDeliveryLang=e.target.value;render()}
+ if($('filter')){$('filter').oninput=()=>{$('rows').innerHTML=rows(list.filter(t=>Object.values(t).join(' ').toLowerCase().includes($('filter').value.toLowerCase())))};if(filter)$('filter').oninput()}
+ clock()
+}
+function modal(title,html){
+ sheet.innerHTML=`<div class="stack"><div class="spread"><h2>${title}</h2>${btn('close','','close','round')}</div>${html}<div class="error" role="alert" id="hint"></div></div>`
+ sheet.classList.remove('pulse');if(!sheet.open)sheet.showModal()
+ translate(sheet);sheet.scrollTop=0;clock()
+}
+sheet.onclose=()=>{selected='';sheet.innerHTML=''}
+function partnerForm(p){
+ selected=''
+ modal(p?'Edit partner':'Invite delivery partner',`<form id="partner" class="stack"><label>Full name<input required name="name" minlength="2" maxlength="55" value="${esc(p?.name)}"></label><label>Phone · +91<input required type="tel" name="phone" pattern="[6-9][0-9]{9}" maxlength="10" value="${esc(p?.phone)}"></label><label>Google email<input type="email" name="email" required value="${esc(p?.email)}" ${p?'disabled':''}></label><small>${p?'For a different email, remove and invite again.':'Invitation expires in 24 hours.'}</small><button class="primary">${p?'Save changes':'Send invitation'}</button></form>`)
+ $('partner').onsubmit=async e=>{e.preventDefault();if(await send(p?'edit':'invite',{...Object.fromEntries(new FormData(e.target)),id:p?.id})){sheet.close();toast(p?'Partner updated':'Invitation sent')}}
+}
+function openOrder(id){
+ const o=S.orders.find(t=>t.ref===id)||historyRows.find(t=>t.ref===id)
+ if(!o){toast('Order unavailable or reassigned.');return}
+ selected=id
+ const mine=o.assignedPartnerUid===S.uid,live=S.orders.includes(o),stage=o.deliveryStatus,cod=o.method==='cod',pos=S.gps?.[o.assignedPartnerUid]
+ let actions=''
+ if(live&&mine){
+ if(stage==='OFFERED')actions=btn('accept','Accept delivery','check','primary')+btn('decline','Decline','','danger')
+ if(stage==='ACCEPTED')actions=btn('pickup','Mark as picked up','Orders','primary')
+ if(stage==='PICKED_UP')actions='<small>While delivering, your current location will be shared with the owners. Keep this screen open for updates.</small>'+btn('start','Start delivery','pin','primary')
+ if(stage==='ON_ROUTE')actions=`<p id="gpsSheet">${esc(gpsText)}</p><form id="verify" class="stack">${cod?'<label class="row"><input type="checkbox" name="cash" required> Cash collected · ₹'+o.total+'</label>':''}<label>Enter secret code<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" placeholder="0000"></label><button class="primary">Verify &amp; complete delivery</button></form>`
+ }
+ modal('Order #'+esc(id.slice(-6)),`<div class="spread">${pill(o)}<small>${date(o.at)}</small></div><div class="row"><img width="70" src="${pic(o)}" alt=""><div><h3>${esc(o.product)} · ${o.grams/1000} kg</h3><p>₹${o.sub} + ₹${o.fee} delivery</p></div></div><div class="panel"><b>${cod?(o.paymentStatus==='PAID'?'Cash collected':'Collect cash'):'UPI paid'} · ₹${o.total}</b></div>
+ ${o.name?`<h3>${esc(o.name)}</h3><p>${esc(o.address)}</p><div class="row wrap"><a class="btn" href="tel:${esc(o.phone)}">${icon('phone')}${esc(o.phone)}</a>${o.coords?map(o.coords):''}</div>`:''}
+ ${actions}
+ ${live&&S.owner?`<hr><b>${esc(assigned(o))}</b>${stage==='ON_ROUTE'?'<div id="location">'+(pos?map(pos,true):'Partner location unavailable')+'</div>':''}
+ ${!mine?btn('self','Deliver myself','Orders'):''}
+ <select id="target" aria-label="Choose partner"><option value="">Select active partner</option>${S.team.filter(p=>p.active&&p.uid!==o.assignedPartnerUid).map(p=>'<option value="'+esc(p.uid)+'">'+esc(p.name)+'</option>').join('')}</select>${btn('assign','Assign partner')}${btn('cancel','Cancel order','','danger')}`:''}<small>${esc(o.ref)}</small>`)
+ if($('verify'))$('verify').onsubmit=e=>{e.preventDefault();unlockSound();send('verify',{ref:id,pin:e.target.elements.pin.value,cash:!!e.target.elements.cash?.checked})}
+}
+function unlockSound(){try{ctx??=new AudioContext();ctx.resume()}catch{}}
+function tone(good){
+ if(!ctx||localStorage.haMute==='yes')return
+ ;(good?[523,659,784]:[260,155]).forEach((f,i)=>{
+ const osc=ctx.createOscillator(),gain=ctx.createGain(),at=ctx.currentTime+i*.12
+ osc.frequency.value=f;gain.gain.setValueAtTime(.09,at);gain.gain.exponentialRampToValueAtTime(.001,at+.23)
+ osc.connect(gain).connect(ctx.destination);osc.start(at);osc.stop(at+.24)
+ })
+}
+function bad(k){hint(errors[k]);tone(false);sheet.classList.remove('pulse');void sheet.offsetWidth;sheet.classList.add('pulse');const f=$('verify')?.elements.pin;if(f){f.value='';f.focus()}}
+function success(){tone(true);selected='';modal('Delivery complete','<div class="success empty"><div class="tile">'+icon('check')+'</div><h2>Code verified</h2><p>Order received successfully.</p></div>'+btn('close','Done','','primary'))}
+function stopGps(){if(watch!==null)navigator.geolocation?.clearWatch(watch);watch=null;gpsText='';lastGps=0}
+function track(){
+ if(!S.orders.some(o=>o.assignedPartnerUid===S.uid&&o.deliveryStatus==='ON_ROUTE'))return stopGps()
+ if(watch!==null)return
+ if(!navigator.geolocation){gpsText='GPS unavailable';return}
+ gpsText='Locating…'
+ watch=navigator.geolocation.watchPosition(p=>{
+ if(!S||watch===null||busy||Date.now()-lastGps<30000||Date.now()-p.timestamp>60000)return
+ lastGps=Date.now()
+ send('gps',{lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy},true).then(ok=>{if(watch!==null)gpsText=ok?'GPS shared · '+date(lastGps):'GPS update failed'})
+ },()=>{gpsText='GPS unavailable. Check location permission.';send('gps',{off:true},true)},{enableHighAccuracy:true,maximumAge:15000,timeout:20000})
+}
+async function device(){
+ try{
+ if(!('Notification' in window)||!S.key||await Notification.requestPermission()!=='granted')throw Error()
+ const m=await import('https://www.gstatic.com/firebasejs/12.7.0/firebase-messaging.js')
+ const r=await navigator.serviceWorker.ready
+ if(!r.scope.endsWith('/delivery/'))throw Error()
+ const token=await m.getToken(m.getMessaging(),{vapidKey:S.key,serviceWorkerRegistration:r})
+ if(token&&await send('device',{token}))toast('Phone connected')
+ }catch{toast('Allow notifications in Chrome and check the VAPID key.')}
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-act]');if(!b)return
+ const {act:k,id}=b.dataset
+ if(k==='close'){sheet.close();return}
+ if(k==='login'){
+ try{const p=new api.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await api.signInWithPopup(auth,p);if(account&&!S&&!busy)await send(invite?'join':'sync',{invite})}catch(err){login(err.code||'Sign-in failed')};return
+ }
+ if(!S)return
+ if(['Home','Orders','Partners','History','Settings'].includes(k)){
+ page=k;window.scrollTo(0,0);render();if(k==='History')send('history');return
+ }
+ if(k==='refresh')return send(page==='History'?'history':'sync')
+ if(k==='order')return openOrder(id)
+ if(k==='invite'||k==='edit')return partnerForm(S.team.find(p=>p.id===id))
+ if(['suspend','remove','resume','resend'].includes(k)){
+ if(confirm(k+' this partner?')&&await send(k,{id}))toast('Partner updated');return
+ }
+ if(k==='duty'){if(await send('duty',{active:!S.active}))toast(S.active?'New delivery offers enabled':'New delivery offers paused');return}
+ if(k==='device')return device()
+ if(k==='unpair')return send('device',{token:''})
+ if(k==='theme'){localStorage.haDark=localStorage.haDark==='yes'?'no':'yes';dark();return}
+ if(k==='sound'){localStorage.haMute=localStorage.haMute==='yes'?'no':'yes';render();return}
+ if(k==='install'){installEvent.prompt();return}
+ if(k==='logout'){
+ if(S.active&&!await send('duty',{active:false}))return; if(!S.owner&&S.paired&&!await send('device',{token:''}))return
+ historyRows=[];page='Home';return api.signOut(auth)
+ }
+ if(k==='assign'&&!$('target').value)return hint('Select an active partner.')
+ if(['assign','self'].includes(k)&&!confirm('Take over this order? Confirm physical handover first if it was picked up.'))return
+ if(k==='cancel'){const reason=prompt('Reason for cancellation? Handle any UPI refund separately.');if(reason)send(k,{ref:selected,reason});return}
+ if(['accept','decline','pickup','start','assign','self'].includes(k))send(k,{ref:selected,target:$('target')?.value})
+})
+function clock(){
+ if(!S)return
+ document.querySelectorAll('[data-until]').forEach(n=>n.textContent=Math.max(0,Math.ceil((Number(n.dataset.until)-Date.now()-delta)/1000))+'s')
+ if($('sync'))$('sync').textContent=(navigator.onLine?'Updated '+Math.floor((Date.now()-syncAt)/1000)+'s ago':'Offline · refresh before delivery')
+ for(const id of ['gps','gpsSheet'])if($(id))$(id).textContent=gpsText
+}
+setInterval(clock,1000)
+setInterval(()=>{
+ if(S&&!busy&&!document.hidden&&Date.now()-syncAt>=(S.orders.some(o=>o.expiresAt&&o.expiresAt<=Date.now()+delta)?1000:20000))send('sync',{},true)
+},1500)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)send('sync',{},true)})
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e})
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('./sw.js').catch(()=>toast('Push unavailable'))
+ navigator.serviceWorker.onmessage=e=>{pending=e.data.order;if(S)send('sync',{},true)}
+}
+boot()
