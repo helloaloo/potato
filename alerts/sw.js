@@ -4,12 +4,16 @@ self.addEventListener('push',event=>{
  try{data=event.data.json().data}catch{return}
  if(!data||!/^HA-[A-F0-9]{20}$|^helloaloo-test$/.test(data.tag)||typeof data.body!=='string')return;
  const icon=new URL('../icon-192.png',self.registration.scope).href;
- event.waitUntil(self.registration.showNotification(data.tag==='helloaloo-test'?'HelloAloo · Test':'HelloAloo · New order',{
+ event.waitUntil(self.registration.showNotification(data.tag==='helloaloo-test'?'HelloAloo · Test':(['HelloAloo · Owner delivery','HelloAloo · Code locked','HelloAloo · Delivered'].includes(data.title)?data.title:'HelloAloo · New order'),{
   body:data.body.slice(0,120),icon,tag:data.tag,vibrate:[160,100,160],renotify:false
  }));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
+ if(/^HA-[A-F0-9]{20}$/.test(event.notification.tag)){
+  const url=new URL('../delivery/#order='+event.notification.tag,self.registration.scope).href;
+  event.waitUntil(self.clients.openWindow(url));return;
+ }
  const url=self.registration.scope;
  event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(windows=>{
   const tab=windows.find(w=>w.url===url||w.url===url+'index.html');
