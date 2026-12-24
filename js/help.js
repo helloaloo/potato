@@ -1,5 +1,14 @@
 (()=>{
  const rows={
+ 'help.keep':['Keep your 4-digit code','4-digit code sambhal ke rakho','4 अंकों का कोड संभालें','4 અંકનો કોડ સાચવો'],
+ 'help.short':['Share only at delivery. Lost it? Verify your details or proof and pay ₹5 extra. No verification, no handover.','Delivery par hi batao. Code kho gaya? Details ya proof verify karao aur ₹5 extra do. Bina verification delivery nahi hogi.','डिलीवरी पर ही बताएं। कोड खो गया? जानकारी या प्रमाण की पुष्टि कराकर ₹5 अतिरिक्त दें। बिना पुष्टि डिलीवरी नहीं होगी।','ડિલિવરી વખતે જ આપો. કોડ ખોવાયો? વિગતો કે પુરાવાની ચકાસણી કરાવી ₹5 વધારાના આપો. ચકાસણી વિના ડિલિવરી નહીં મળે.'],
+ 'help.find':['Look for your receipt','Receipt check karo','रसीद खोजें','રસીદ શોધો'],
+ 'help.verify':['Verify with the owner','Owner se verify karao','मालिक से पुष्टि कराएं','માલિક પાસે ચકાસણી કરાવો'],
+ 'help.payStep':['Pay after approval','Approval ke baad pay karo','मंज़ूरी के बाद भुगतान करें','મંજૂરી પછી ચૂકવો'],
+ 'help.lookup':['Check Downloads for your HelloAloo receipt. Share your code only at handover.','Downloads mein HelloAloo receipt dekho. Code delivery par hi batao.','डाउनलोड में HelloAloo की रसीद देखें। कोड डिलीवरी पर ही बताएं।','ડાઉનલોડમાં HelloAlooની રસીદ તપાસો. કોડ ડિલિવરી વખતે જ આપો.'],
+ 'help.proof':['Tell the owner your name, phone, delivery address and order, or show proof in person. Never share an OTP or UPI PIN.','Owner ko naam, phone, address aur order batao ya saamne proof dikhao. OTP ya UPI PIN mat dena.','मालिक को नाम, फ़ोन, पता और ऑर्डर बताएं या सामने प्रमाण दिखाएं। OTP या UPI PIN न दें।','માલિકને નામ, ફોન, સરનામું અને ઓર્ડર જણાવો અથવા રૂબરૂ પુરાવો બતાવો. OTP કે UPI PIN આપશો નહીં.'],
+ 'help.extra':['The ₹5 fee applies only if you cannot show the code. Any COD balance is separate.','Code na ho tabhi ₹5 extra lagenge. COD alag hai.','कोड न होने पर ही ₹5 अतिरिक्त लगेंगे। COD अलग है।','કોડ ન હોય તો જ ₹5 વધારાના લાગશે. COD અલગ છે.'],
+ 'help.form':['Enter the full order ID or open the owner’s link to check approval. Wait for payment confirmation before handover.','Order ID daalo ya owner ka link kholo. Payment confirm hone tak wait karo.','पूरा ऑर्डर ID डालें या मालिक का लिंक खोलें। भुगतान की पुष्टि होने दें।','પૂરો ઓર્ડર ID લખો અથવા માલિકની લિંક ખોલો. ચુકવણીની પુષ્ટિની રાહ જુઓ.'],
  'help.nav':['Help','Help','मदद','મદદ'],
  'help.title':['Lost your delivery code?','Delivery code kho gaya?','डिलीवरी कोड खो गया?','ડિલિવરી કોડ ખોવાઈ ગયો?'],
  'help.save':['Save your 4-digit code. Share it only at delivery.','4-digit code save karo. Sirf delivery par batao.','4 अंकों का कोड संभालें। डिलीवरी पर ही बताएं।','4 અંકનો કોડ સાચવો. ડિલિવરી વખતે જ આપો.'],

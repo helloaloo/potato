@@ -192,7 +192,8 @@ function totals(){
  return {sub:price.calculateProductSubtotal(id,g,m),fee:price.getDeliveryCharge(g),total:price.calculateOrderTotal(id,g,m)};
 }
 function notice(ref=''){
- return '<a class="codeNote" href="./index.html#help'+(ref&&/^HA-[A-F0-9]{20}$/.test(ref)?'/'+ref:'')+'" target="_blank" rel="noopener noreferrer"><strong>'+t('help.save')+'</strong> '+t('help.fee')+' '+t('help.deny')+' <u>'+t('help.nav')+'</u></a>'
+ const target='./index.html#help'+(ref&&/^HA-[A-F0-9]{20}$/.test(ref)?'/'+ref:'')
+ return `<aside class="codeNote"><span class="safeMark" aria-hidden="true"><svg viewBox="0 0 32 36"><path fill="#0b563d" d="M16 2 30 7v10q0 11-14 18Q2 28 2 17V7Z"/><path fill="#229862" d="M16 0 30 5v10q0 11-14 18Q2 26 2 15V5Z"/><path fill="#15794b" d="M16 0 30 5v10q0 11-14 18Z"/><path fill="none" stroke="white" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="m9 16 5 5 9-10"/></svg></span><strong>${t('help.keep')}</strong><span class="ruleCopy">${t('help.short')}</span><a href="${target}" target="_blank" rel="noopener noreferrer">${t('help.nav')}<svg aria-hidden="true" class="haArrow" viewBox="0 0 20 20"><path d="M3 10H17M11 4L17 10L11 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></aside>`;
 }
 function bill(){
  const {sub,fee,total}=totals();
@@ -235,7 +236,7 @@ function payment(){
 }
 async function beginUPI(){
  if(!valid())return expired();if(locked||!ready()||!coords)return;
- show('<div class="spinner"></div>',t('payUPI'),true);
+ show(packing(),t('payUPI'),true);
  try{
   const a=await CODOrders.call({action:'startUPI',token:session.token,phone:'+91'+state.phone,product:id,method:'online',name:state.name,address:state.address,grams:state.grams,confirmed:state.agree,coords,total:totals().total});
   if(!/^fg_[A-Za-z0-9_-]+$/.test(a.gatewayId)||a.checkout!=='https://famgateway.in/pay.php?order_id='+a.gatewayId||a.total!==totals().total)throw Error();
@@ -282,6 +283,17 @@ async function checkPayment(){
  }
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&activePayment)checkPayment()});
+function packing(){
+ const product=cfg.products[id].image;
+ return `<div class="parcelStage" aria-hidden="true"><div class="packSun"></div><div class="packShadow"></div><div class="haCrate"><div class="crateBack"></div>${[0,1,2].map(i=>`<img src="${product}" alt="" class="tuber t${i}">`).join('')}<div class="crateFront"><b>HelloAloo</b></div></div><div class="packDots"><i></i><i></i><i></i></div></div>`
+}
+function celebration(){
+ const pieces=Array.from({length:22},(_,i)=>{
+ const a=(i*137.5)*Math.PI/180,dx=Math.cos(a)*(72+i%5*10),dy=Math.sin(a)*(42+i%4*7);
+ return `<i style="--x:${dx.toFixed(1)}px;--y:${dy.toFixed(1)}px;--r:${i*49}deg;--wait:${i%5*34}ms"></i>`
+ }).join('')
+ return `<div class="haWin" aria-hidden="true">${pieces}<img src="icon-192.png" width="80" height="80" alt=""><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#117648" stroke="white" stroke-width="3"/><path d="m11 20 6 6 12-13" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></div>`
+}
 function confirmOrder(){
  if(receipt||locked)return;
  if(!valid())return expired();
@@ -303,13 +315,12 @@ function confirmOrder(){
      }
    completeOrder();
  };
- mode='placing';show('<div class="haSaving" role="status"><img width="76" height="76" src="icon-192.png" alt=""><div></div></div>',t('saving'),true);
+ mode='placing';show(packing(),t('saving'),true);
  save();
 }
 function completeOrder(){
    api.finish();state.address='';state.name='';state.phone='';mode='success';sfx('success');
-   show('<img class="happy" src="'+(motionOn()?'assets/images/HelloAloo-Navbar.webp':'icon-192.png')+'" alt=""><div class="celebrate"><div class="seal">'+icon('check')+'</div>'+Array.from({length:16},(_,i)=>'<i style="--a:'+i*22.5+'deg"></i>').join('')+'</div><p>'+money(receipt.total)+' · '+t(receipt.method==='online'?'paid':'due')+'</p>',receipt.test?'Local test only':t('done'),true);
-   animation=setTimeout(reveal,motionOn()?720:0);
+   reveal();
 }
 function ticket(){
  return '<div role="status" id="mailState">'+(mailIssue?t('mailIssue'):'')+'</div><p>'+receipt.ref+'</p><strong class="good">'+t(receipt.method==='online'?'paid':'due')+' · '+money(receipt.total)+'</strong><p>'+t('hero.d1')+'</p><p>'+t('code')+'</p><div class="pin">'+[...receipt.code].map((n,i)=>'<b style="--n:'+i+'">'+n+'</b>').join('')+'</div><small>'+t('guard')+'</small>'+notice(receipt.ref)+button('download',icon('download')+t('download'))+button('preview',t('preview'),'text');
@@ -328,7 +339,7 @@ async function preview(){
  $('previewImage').append(canvas);bind('end',()=>finish());
  }catch{finish();$('receiptErr').textContent=t('receiptError')}
 }
-function reveal(){show(ticket(),receipt.test?'Local test only':t('done'));ticketLinks()}
+function reveal(){show(celebration()+ticket(),receipt.test?'Local test only':t('done'));ticketLinks()}
 function finish(downloaded=false){
  close();step=2;tracking=downloaded;draw();window.scrollTo(0,0);
 }
