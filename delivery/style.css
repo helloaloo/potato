@@ -58,3 +58,12 @@ dialog[open].pulse{animation:none;transform:none}
 dialog[open].pulse::after{content:"";position:fixed;inset:0;background:#f00;opacity:0;pointer-events:none;z-index:9999;animation:redAlert .88s ease-in-out 3}
 @keyframes redAlert{0%,100%{opacity:0}40%,60%{opacity:.5}}
 @media(prefers-reduced-motion:reduce){dialog[open].pulse::after{display:none}#hint{font-weight:800}}
+.login.restore{height:100vh;height:100dvh;display:grid;place-items:center;padding:0;position:relative;overflow:hidden}
+.restore .brand{font-size:clamp(23px,7vw,36px);line-height:1.1;gap:12px;animation:enter .42s ease-out}
+.restore .brand img{width:clamp(52px,16vw,80px);height:auto}
+.restore .brand small{font-size:.39em;letter-spacing:.15em;margin-top:6px}
+.restore p{position:absolute;top:calc(50% + 65px);left:0;right:0;text-align:center;font-size:14px}
+.restore p:before{content:"";display:block;width:80px;height:4px;margin:0 auto 16px;border-radius:8px;background:linear-gradient(90deg,transparent,var(--green),transparent);background-size:200% 100%;animation:sweep 1.4s linear infinite}
+@keyframes sweep{to{background-position:-200% 0}}
+.feeBox{background:linear-gradient(120deg,var(--p),var(--soft));border-left:4px solid #edba42;gap:12px}
+.feeBox select{max-width:100%}
