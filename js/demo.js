@@ -1,11 +1,15 @@
 (() => {
  const cfg=window.HELLOALOO_CONFIG, key='ha.checkout.cod5';
  const local=["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&["http:","https:"].includes(location.protocol);
+ const inHours=(ms=Date.now())=>{
+   const h=new Date(ms+19800000).getUTCHours();
+   return h>=11&&h<18;
+ };
  const hosted=(local||location.protocol==='https:' && ['helloaloo.web.app','helloaloo.firebaseapp.com','helloaloo.github.io'].includes(location.hostname)) &&
    /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.ordersUrl);
  const enabled=hosted;
  function begin(id){
-   if(!enabled || !Object.hasOwn(cfg.products,id))return false;
+   if((!local&&!inHours()) || !enabled || !Object.hasOwn(cfg.products,id))return false;
    try{
      sessionStorage.setItem(key,JSON.stringify({id,token:Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''),until:Date.now()+1800000}));
      return true;
@@ -29,5 +33,5 @@
    if(accuracy>150||d+accuracy>cfg.deliveryRadiusMetres)return 'weak';
    return 'inside';
  }
- window.DemoStore={enabled,hosted,begin,current,distance,classify,finish:()=>sessionStorage.removeItem(key)};
+ window.DemoStore={local,inHours,enabled,hosted,begin,current,distance,classify,finish:()=>sessionStorage.removeItem(key)};
 })();

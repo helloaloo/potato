@@ -343,7 +343,22 @@
   }));
 
   /* ---------------- Order Now / checkout hook ---------------- */
+  let closedTimer;
+  function closedNotice(){
+    let card=$('#closedNotice');
+    if(!card){
+      card=document.createElement('dialog');card.id='closedNotice';card.setAttribute('aria-label','Ordering closed');
+      const style=document.createElement('style');
+      style.textContent='#closedNotice{position:fixed;inset:0;margin:auto;text-align:center;border:0;background:#fffaf2;color:#ad1423;max-width:min(90vw,390px);padding:28px 24px;font:inherit;font-weight:800;font-size:1.3rem;border-radius:25px;box-shadow:0 16px 80px #0003}#closedNotice::backdrop{background:#14271e77;backdrop-filter:blur(10px)}#closedNotice small{display:block;font-size:1rem;margin-top:8px}';
+      document.head.append(style);document.body.append(card);
+    }
+    card.textContent={en:'Ordering closed',hing:'Abhi ordering band hai',hi:'अभी ऑर्डर बंद हैं',gu:'હાલ ઓર્ડર બંધ છે'}[prefs.lang];
+    const hours=document.createElement('small');hours.textContent='11:00 AM – 6:00 PM IST';card.append(hours);
+    if(!card.open)card.showModal();
+    clearTimeout(closedTimer);closedTimer=setTimeout(()=>card.close(),3000);
+  }
   function startCheckout(id, trigger) {
+    if(window.DemoStore?.inHours&&!DemoStore.local&&!DemoStore.inHours())return closedNotice();
     if(location.protocol==='file:'){alert('Open site/index.html with Live Server on localhost or 127.0.0.1 to place an order.');return;}
     const item = CFG.products[id];
     if (!item) return;
@@ -372,6 +387,26 @@
     $('.fees tbody').innerHTML = Object.keys(CFG.delivery.charges).map(Number).sort((a, b) => a - b).map((g) => row(g / 1000, PR.getDeliveryCharge(g))).join('') + row(t('above5'), 0);
     $('#deal').hidden = !Object.keys(CFG.products).every((id) => ['online', 'cod'].every((m) => PR.calculateOrderTotal(id, 1000, m) === PR.calculateOrderTotal(id, 1500, m)));
   };
+  if(document.createElement){
+    const promo=document.createElement('button');
+    promo.type='button';promo.className='haPromo';
+    $('.picks').before(promo);
+    const style=document.createElement('style');
+    style.textContent='.haPromo{width:100%;box-sizing:border-box;display:flex;align-items:center;text-align:left;gap:clamp(12px,3vw,30px);padding:clamp(14px,3vw,26px);margin-bottom:22px;background:linear-gradient(113deg,#094733,#12734d);color:#fff;border:0;border-radius:24px;cursor:pointer;font:inherit;box-shadow:0 12px 32px #0d40221c}.haPromo img{width:clamp(54px,11vw,92px);filter:drop-shadow(0 5px 7px #031b1266);transition:transform .3s}.haPromo:hover img{transform:rotate(-7deg) scale(1.08)}.haPromo b,.haPromo small{display:block}.haPromo b{color:#ffdc80;font-size:clamp(1.04rem,3vw,1.45rem);line-height:1.32}.haPromo small{line-height:1.45;margin-top:5px;color:white}.haPromo span{flex:1;min-width:0}.haPromo svg{width:24px;flex:none}@media(prefers-reduced-motion:reduce){.haPromo:hover img{transform:none}}';
+    document.head.append(style);
+    const campaign=()=>{
+      const [head,copy]={
+       en:['Family pick · 2.5 kg for ₹50','Free delivery on all three varieties at this weight. See delivery charges.'],
+       hing:['Family pack · 2.5 kg sirf ₹50','Is weight par teeno varieties ki delivery free. Charges dekho.'],
+       hi:['फ़ैमिली पैक · 2.5 किलो ₹50 में','इस वजन पर तीनों किस्मों की डिलीवरी मुफ़्त। शुल्क देखें।'],
+       gu:['ફેમિલી પૅક · 2.5 કિલો ₹50માં','આ વજન પર ત્રણેય જાતની ડિલિવરી મફત. ચાર્જ જુઓ.']
+      }[prefs.lang];
+      promo.innerHTML='<img src="assets/images/baby-aloo.webp" alt=""><span><b>'+head+'</b><small>'+copy+'</small><small>11 AM – 6 PM IST · Shahpur · 1 km</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12H21M14 5L21 12L14 19" stroke="currentColor" fill="none" stroke-width="2"/></svg>';
+      promo.hidden=!Object.keys(CFG.products).every(id=>PR.calculateOrderTotal(id,2500,'cod')===50&&PR.getDeliveryCharge(2500)===0);
+      promo.style.display=promo.hidden?'none':'flex';
+    };
+    campaign();langHooks.push(campaign);promo.onclick=()=>openOverlay($('#fees-modal'),promo);
+  }
   langHooks.push(renderFees);
   $('#fees-open').addEventListener('click', (e) => openOverlay($('#fees-modal'), e.currentTarget));
 

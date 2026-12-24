@@ -15,7 +15,7 @@ window.demoReceipt=async function(r,t,download){
    const mask=document.querySelector('.brand-mascot');
    if(mask?.complete&&mask.naturalWidth&&location.protocol!=='file:')c.drawImage(mask,415,155,170,170);
    label('HelloAloo',500,382,68,'center',green);
-   label(t(r.test?'testSaved':'done')+'  ·  '+r.ref,500,448,36);label(r.date,500,500,28);
+   label((r.test?'LOCAL TEST':t('done'))+'  ·  '+r.ref,500,448,36);label(r.date,500,500,28);
    const rows=[[t('receiver'),r.name],[t('form.phone'),r.phone],[t('p_'+r.id),r.grams/1000+' '+t('kg')+' × '+t('rate')+' = ₹'+r.sub],[t('fees.fee'),r.fee?'₹'+r.fee:t('free')],[t('total'),'₹'+r.total],[t('pay'),r.method==='online'?'UPI · '+t('paid'):'COD · '+t('due')]];
    rows.forEach(([a,b],i)=>{const y=590+i*72;label(a,100,y,31,'left',ink,350);label(b,900,y,34,'right',green,425)});
    box(86,1014,828,242,dark?'#243A2D':'#e5f4e8');label(t('code'),500,1080,36);label([...r.code].join('  '),500,1200,106,'center',green);

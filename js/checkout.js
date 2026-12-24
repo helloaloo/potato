@@ -9,7 +9,8 @@ const icon=k=>'<svg aria-hidden="true" class="i"><use href="#i-'+k+'"/></svg>';
 const button=(k,label,cl='primary')=>'<button type="button" id="'+k+'" class="'+cl+'">'+label+'</button>';
 const bind=(k,f)=>{if($(k))$(k).onclick=f};
 const contact=()=>'<a class="text" href="./index.html#contact-us">'+t('nav.contact')+'</a>';
-const badge='Checkout';
+const localTest=()=>api.local&&!api.inHours();
+const badge=localTest()?'Local test':'Checkout';
 let coords=null,mailIssue=false;
 function alertSeller(){
  mailIssue=true;
@@ -140,7 +141,7 @@ function locationUI(){
  function result(key){
    clearTimeout(gpsTimer);gps++;state.location=key;state.agree=false;sfx(key==='inside'?'success':'error');locationUI();validate();
    if(key==='outside'){
-     show('<p>'+t('outside')+'</p>'+button('again',t('retry'))+'<div class="split">'+contact()+'<a class="text" target="_blank" rel="noopener" href="https://www.google.com/maps?q='+cfg.latitude+','+cfg.longitude+'">'+t('visit')+'</a></div>'+button('home',t('home'),'text'),t('far'));
+     show('<p>'+t('outside')+'</p>'+button('again',t('retry'))+contact()+button('home',t('home'),'text'),t('far'));
      bind('again',()=>{close();$('detect').click()});bind('home',home)
    }
  }
@@ -195,7 +196,7 @@ function bill(){
 }
 let upiAvailable=false,checkingGateway=false;
 function refreshPayments(){
- if(checkingGateway)return;
+ if(localTest()){upiAvailable=false;return}if(checkingGateway)return;
  checkingGateway=true;
  CODOrders.call({action:'capabilities'}).then(r=>{upiAvailable=r.upi===true}).catch(()=>{upiAvailable=false}).finally(()=>{
   checkingGateway=false;
@@ -221,10 +222,10 @@ function update(){
 }
 function payment(){
  if(!coords||Math.abs(Date.now()-coords.at)>540000){close();state.location='';state.agree=false;move(0);$('detect').click();return}
- mode='method';progress(2);
+ mode='method';progress(2);if(localTest())upiAvailable=false;
  if(!upiAvailable)state.method='cod';
  const options=['cod','online'].map(m=>'<label><input type="radio" name="method" value="'+m+'" '+(state.method===m?'checked':'')+(m==='online'&&!upiAvailable?' disabled':'')+'>'+icon(m==='online'?'bolt':'rupee')+t(m)+(m==='online'&&!upiAvailable?' ('+(checkingGateway?'…':t('upiOff'))+')':'')+'</label>').join('');
- show('<div class="methods">'+options+'</div>'+bill()+button('go',t(state.method==='cod'?'codGo':'payUPI')+' · '+money(totals().total)), 'HelloAloo · '+t('complete'));
+ show((localTest()?'<strong>Local test · No real order</strong>':'')+'<div class="methods">'+options+'</div>'+bill()+button('go',t(state.method==='cod'?'codGo':'payUPI')+' · '+money(totals().total)), 'HelloAloo · '+t('complete'));
  panel.querySelectorAll('[name=method]').forEach(r=>r.onchange=()=>{if(r.value==='online'&&!upiAvailable)return;state.method=r.value;payment();panel.querySelector(':checked')?.focus()});
  bind('go',()=>state.method==='cod'?confirmOrder():beginUPI());
 }
@@ -238,6 +239,7 @@ async function beginUPI(){
   try{sessionStorage.setItem(payKey,JSON.stringify(activePayment))}catch{}
   paymentWindow();
  }catch(e){
+  if(e.code==='closed'){show('<p>11:00 AM – 6:00 PM IST</p>'+button('home',t('home')),'Ordering closed');bind('home',home);return}
   const reason=e.code==='disabled'?'upiOff':e.code==='amount'?'exactOnly':apiError(e);
   show('<p>'+t(reason)+'</p>'+button('recover',t('retry'))+contact(),t('notConfirmed'));
   bind('recover',()=>{close();state.method='cod';payment()});
@@ -284,11 +286,12 @@ function confirmOrder(){
  const save=async()=>{
    if(!valid()){locked=false;return expired()}
      try{
-       const result=await CODOrders.submit({token:session.token,phone:'+91'+state.phone,product:id,method:'cod',name:state.name,address:state.address,
+       const result=localTest()?{...totals(),test:true,ref:'TEST-'+Date.now(),at:Date.now(),id,method:'cod',grams:state.grams,code:'0000'}:await CODOrders.submit({token:session.token,phone:'+91'+state.phone,product:id,method:'cod',name:state.name,address:state.address,
          grams:state.grams,confirmed:state.agree,coords,total:totals().total},alertSeller);
        receipt={...result,name:state.name.trim(),phone:masked(),date:new Date(result.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'};
        coords=null;
      }catch(e){
+       if(e.code==='closed'){show('<p>11:00 AM – 6:00 PM IST</p>'+button('home',t('home')),'Ordering closed');bind('home',home);return}
        const problem=apiError(e);
        show('<p>'+t(problem)+'</p>'+button('recover',t(problem==='weak'?'detect':'retry'))+contact(),t('notConfirmed'));
        bind('recover',()=>{close();if(problem==='weak'){state.location='';state.agree=false;move(0);$('detect').click()}else payment()});
@@ -301,7 +304,7 @@ function confirmOrder(){
 }
 function completeOrder(){
    api.finish();state.address='';state.name='';state.phone='';mode='success';sfx('success');
-   show('<img class="happy" src="'+(motionOn()?'assets/images/HelloAloo-Navbar.webp':'icon-192.png')+'" alt=""><div class="celebrate"><div class="seal">'+icon('check')+'</div>'+Array.from({length:16},(_,i)=>'<i style="--a:'+i*22.5+'deg"></i>').join('')+'</div><p>'+money(receipt.total)+' · '+t(receipt.method==='online'?'paid':'due')+'</p>',t('done'),true);
+   show('<img class="happy" src="'+(motionOn()?'assets/images/HelloAloo-Navbar.webp':'icon-192.png')+'" alt=""><div class="celebrate"><div class="seal">'+icon('check')+'</div>'+Array.from({length:16},(_,i)=>'<i style="--a:'+i*22.5+'deg"></i>').join('')+'</div><p>'+money(receipt.total)+' · '+t(receipt.method==='online'?'paid':'due')+'</p>',receipt.test?'Local test only':t('done'),true);
    animation=setTimeout(reveal,motionOn()?3500:0);
 }
 function ticket(){
@@ -321,12 +324,12 @@ async function preview(){
  $('previewImage').append(canvas);bind('end',()=>finish());
  }catch{finish();$('receiptErr').textContent=t('receiptError')}
 }
-function reveal(){show(ticket(),t('done'));ticketLinks()}
+function reveal(){show(ticket(),receipt.test?'Local test only':t('done'));ticketLinks()}
 function finish(downloaded=false){
  close();step=2;tracking=downloaded;draw();window.scrollTo(0,0);
 }
 function summary(){
- view.innerHTML='<div class="center"><h1 tabindex="-1">'+t('done')+'</h1><p id="receiptErr" role="status">'+(tracking?t('downloaded'):'')+'</p>'+ticket()+bill()+button('home',t('home'),'secondary')+contact()+'</div>';
+ view.innerHTML='<div class="center"><h1 tabindex="-1">'+(receipt.test?'Local test only':t('done'))+'</h1><p id="receiptErr" role="status">'+(tracking?t('downloaded'):'')+'</p>'+ticket()+bill()+button('home',t('home'),'secondary')+contact()+'</div>';
  ticketLinks();bind('home',home);
 }
 onLangChange(draw);
