@@ -17,7 +17,7 @@ const brand=`<div class="brand"><img src="../icon-192.png" alt="" width="44"><di
 const parcel='<div class="parcel" aria-hidden="true"><i></i><i></i><i></i></div>'
 const art='<div class="art"><img src="'+asset+'HelloAloo-Navbar.webp" alt="HelloAloo mascot">'+parcel+'</div>'
 let api,auth,account,S,busy=false,selected='',page='Home',historyRows=[],toastTimer,invite=new URLSearchParams(location.hash.slice(1)).get('invite'),pending=new URLSearchParams(location.hash.slice(1)).get('order'),delta=0,watch=null,lastGps=0,gpsText='',syncAt=0,installEvent,ctx
-const errors={denied:'Access denied. Use the invited Google account.',invite:'Invitation expired. Ask the owner to resend.',login:'Please sign in again.',disabled:'Run setupDelivery first.',conflict:'Another update arrived. Refresh and try again.',expired:'Offer expired. Refreshing orders.',invalid:'Invalid code',locked:'Too many attempts. Try after 5 minutes.',mail:'Invite saved. Email failed. Use Resend.',email:'Invalid or already registered email.',capacity:'Partner inactive or already at capacity.',handover:'Delivery in progress. Arrange a handover and reassign first.',cash:'Confirm cash collection first.',details:'Check name and 10-digit mobile number.',stage:'Check the order stage and code.',service:'Check connection and backend deployment. Refresh before retrying.'}
+const errors={migration:'The owner must run migrateDeliveryV3 in Apps Script.',missing:'This order or partner is no longer available.',denied:'Access denied. Use the invited Google account.',invite:'Invitation expired. Ask the owner to resend.',login:'Please sign in again.',disabled:'Run setupDelivery first.',conflict:'Another update arrived. Refresh and try again.',expired:'Offer expired. Refreshing orders.',invalid:'Invalid code',locked:'Too many attempts. Try after 5 minutes.',mail:'Invite saved. Email failed. Use Resend.',email:'Invalid or already registered email.',capacity:'Partner inactive or already at capacity.',handover:'Delivery in progress. Arrange a handover and reassign first.',cash:'Confirm cash collection first.',details:'Check name and 10-digit mobile number.',stage:'Check the order stage and code.',service:'Check connection and backend deployment. Refresh before retrying.'}
 const dark=()=>document.documentElement.classList.toggle('dark',localStorage.haDark==='yes')
 dark()
 function toast(t){clearTimeout(toastTimer);$('toast').textContent=t;toastTimer=setTimeout(()=>$('toast').textContent='',4800)}
@@ -25,11 +25,41 @@ function hint(t){if(sheet.open&&$('hint'))$('hint').textContent=t;else toast(t)}
 function login(t=''){
  app.innerHTML=`<div class="login"><article class="panel stack">${brand}${art}<h1>${invite?'Join the team':'Welcome back'}</h1><p>${invite?'Use the Google account that received your invitation.':'Sign in to manage HelloAloo deliveries in Shahpur.'}</p><button data-act="login" class="primary" ${api?'':'disabled'}>${api?'Continue with Google':'Connecting…'}</button><small>Owners and invited delivery partners only</small><p role="alert" class="error">${esc(t)}</p></article></div>`
 }
+let cursor=null,waiting=null,alarmTimer,gpsTimer,gpsSeq=0
+const audio=new Audio('./helloaloo-alert.mp3')
+audio.preload='auto'
+const custom=()=>localStorage.haOrderAlert!=='system'
+function quiet(){clearTimeout(alarmTimer);audio.pause();audio.currentTime=0}
+const heard=new Map()
+async function ring(ref){
+ if(document.hidden||!custom()||!S)return false
+ if(ref&&Date.now()-(heard.get(ref)||0)<45000)return true
+ quiet()
+ try{
+  await audio.play()
+  if(ref)heard.set(ref,Date.now())
+  alarmTimer=setTimeout(quiet,ref?4500:2300)
+  return true
+ }catch{toast('Tap Test sound in Settings to enable audio.');return false}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)quiet()})
+function alertOptions(){
+ return '<section class="panel stack alertOptions"><h3>'+icon('bell')+' Order alert sound</h3><div class="pair">'+['HelloAloo Alert','Default sound'].map((name,i)=>'<button data-act="alertMode" data-id="'+i+'" aria-pressed="'+(custom()===(i===0))+'">'+name+'</button>').join('')+'</div><small>'+ (custom()?'Plays here while the dashboard is open. Tap Test sound once. Background alerts use your phone settings.':'Your browser and phone control notification sound. Enable notifications on this device.')+'</small>'+(custom()?btn('preview','Test sound','bell'):'')+'</section>'
+}
+function partnerInfo(o){
+ const person=S.team?.find(p=>p.uid===o.assignedPartnerUid)||S.ownerDuty?.find(p=>p.uid===o.assignedPartnerUid)
+ if(!S.owner||!o.assignedPartnerUid||!['ACCEPTED','PICKED_UP','ON_ROUTE','DELIVERED'].includes(o.deliveryStatus))return ''
+ return '<section class="panel stack"><small>Delivery partner</small><b>'+esc(person?.name||person?.email||assigned(o))+'</b>'+(person?.phone?'<a class="btn" href="tel:+91'+esc(person.phone)+'">'+icon('phone')+'+91 '+esc(person.phone)+'</a>':'<small>Phone unavailable</small>')+(o.deliveryStatus==='ON_ROUTE'?'<div id="location">'+positionInfo(o)+'</div>':'')+'</section>'
+}
+function positionInfo(o){
+ const c=S.gps?.[o.assignedPartnerUid]
+ return !c||Date.now()+delta-c.at>60000?'No recent GPS fix':map(c,true)+'<p>'+esc(c.movement||'Uncertain')+' · ±'+Math.round(c.accuracy)+' m · '+Math.max(0,Math.round((Date.now()+delta-c.at)/1000))+'s ago</p>'
+}
 async function boot(){
- login()
+ app.innerHTML='<div class="login">'+brand+'<p>Restoring session…</p></div>'
  try{
  const [core,a]=await Promise.all(['app','auth'].map(n=>import('https://www.gstatic.com/firebasejs/12.7.0/firebase-'+n+'.js')))
- api=a;auth=a.getAuth(core.initializeApp(HelloFirebase))
+ api=a;auth=a.initializeAuth(core.initializeApp(HelloFirebase),{persistence:[a.indexedDBLocalPersistence,a.browserLocalPersistence,a.browserSessionPersistence],popupRedirectResolver:a.browserPopupRedirectResolver})
  a.onAuthStateChanged(auth,async u=>{
  account=u
  if(!u){historyRows=[];page='Home';S=null;sheet.close();stopGps();login();return}
@@ -39,22 +69,30 @@ async function boot(){
 }
 async function send(op,data={},silent=false){
  if(!account)return false
- if(busy&&silent)return false
- if(busy){hint('Updating orders. Please try again in a moment.');return false}
+ if(busy&&silent&&op!=='gps')return false
+ if(busy&&waiting&&op!=='sync'){const active=account;await waiting;if(account!==active||busy)return false;return send(op,data,silent)}
+ if(busy)return false
+ let release
+ if(silent)waiting=new Promise(resolve=>release=resolve)
  busy=true
  const current=account
  if(!silent){document.body.setAttribute('aria-busy','true');document.querySelectorAll('button').forEach(b=>b.disabled=true)}
  try{
  const token=await current.getIdToken()
- const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',credentials:'omit',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delivery',auth:token,op,...data})})
+ const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',credentials:'omit',signal:AbortSignal.timeout(silent?9500:30000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delivery',auth:token,op,...data})})
  const r=await res.json()
  if(current!==account)return false
  if(!r.ok)throw Error(r.code)
  if(op==='join'){invite=null;history.replaceState(null,'',location.pathname)}
  const prev=S;S=r;syncAt=Date.now();delta=r.now-syncAt
- if(op==='history')historyRows=r.history
+ if(prev&&document.hasFocus())for(const t of r.orders)if(!prev.orders.some(x=>x.ref===t.ref))ring(t.ref)
+ if(op==='history'){cursor=r.cursor;historyRows=data.cursor?[...historyRows,...r.history.filter(t=>!historyRows.some(x=>x.ref===t.ref))]:r.history}
+ else if(op==='deleteOrder')historyRows=historyRows.filter(t=>t.ref!==data.ref)
+ else if(op==='verify'&&!r.problem)historyRows=historyRows.filter(t=>t.ref!==data.ref)
+ if(op!=='history'&&prev)historyRows=historyRows.filter(t=>!prev.orders.some(o=>o.ref===t.ref)||r.orders.some(o=>o.ref===t.ref))
+ historyRows=historyRows.map(t=>r.orders.find(o=>o.ref===t.ref)||t)
  track()
- if(!silent||!prev||JSON.stringify([prev.orders,prev.team,prev.gps,prev.active,prev.ownerDuty])!==JSON.stringify([r.orders,r.team,r.gps,r.active,r.ownerDuty]))render()
+ if(!silent||!prev||JSON.stringify([prev.orders,prev.team,page==='Partners'&&prev.gps,prev.active,prev.ownerDuty])!==JSON.stringify([r.orders,r.team,page==='Partners'&&r.gps,r.active,r.ownerDuty]))render()
  if(pending){
  const id=pending;pending='';history.replaceState(null,'',location.pathname)
  if(S.owner&&!S.orders.some(o=>o.ref===id)&&op!=='history'){pending=id;page='History';setTimeout(()=>send('history'),50)}
@@ -64,20 +102,22 @@ async function send(op,data={},silent=false){
  if(op==='verify'){success();return true}
  if(selected&&sheet.open){
  const item=S.orders.find(t=>t.ref===selected),old=prev?.orders.find(t=>t.ref===selected)
- if(!item){if(!historyRows.some(t=>t.ref===selected)){sheet.close();toast('Order is no longer active.')}}
+ if(!item){if(old||!historyRows.some(t=>t.ref===selected)){sheet.close();toast('Order is no longer active.')}}
  else if(!silent||item.deliveryStatus!==old?.deliveryStatus||item.assignedPartnerUid!==old?.assignedPartnerUid)openOrder(selected)
- else if($('location'))$('location').innerHTML=S.gps?.[item.assignedPartnerUid]?map(S.gps[item.assignedPartnerUid],true):'Partner location unavailable'
+ else if($('location'))$('location').innerHTML=positionInfo(item)
  }
  return true
  }catch(e){
  const msg=errors[e.message]||errors.service
  if(!S||['login','disabled'].includes(e.message)||(e.message==='denied'&&op==='sync')){
  historyRows=[];page='Home';
- S=null;sheet.close();stopGps();login(msg)
+ S=null;sheet.close();stopGps()
+ if(!['denied','login','invite','disabled','migration'].includes(e.message)&&account){app.innerHTML='<div class="login"><div class="panel stack">'+brand+'<p>Unable to sync. Your account is still signed in.</p>'+btn('retrySync','Reconnect','refresh')+'</div></div>'}
+ else login(msg)
  }else if(['locked','invalid'].includes(e.message))bad(e.message)
  else{hint(msg);if(['expired','conflict'].includes(e.message))setTimeout(()=>send('sync'),300)}
  return false
- }finally{busy=false;document.body.removeAttribute('aria-busy');document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ }finally{busy=false;waiting=null;release?.();document.body.removeAttribute('aria-busy');document.querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
 const labels={OFFERED:'Offered',ACCEPTED:'Accepted',WAITING:'Waiting',PICKED_UP:'Picked up',ON_ROUTE:'On route',DELIVERED:'Delivered',CANCELLED:'Cancelled'}
 const pill=o=>`<span class="pill ${['OFFERED','WAITING'].includes(o.deliveryStatus)?'amber':''}">${labels[o.deliveryStatus]||esc(o.status)}${o.deliveryStatus==='OFFERED'?' <span data-until="'+o.expiresAt+'"></span>':''}</span>`
@@ -99,27 +139,28 @@ function home(){
 }
 function team(){
  return `<div class="spread wrap space"><h2>Delivery partners</h2>${btn('invite','Add partner','plus','primary')}</div><div class="stack">${S.team.map(p=>{
- const pos=p.uid&&S.gps[p.uid],num=S.orders.filter(o=>p.uid&&o.assignedPartnerUid===p.uid).length
- return `<div class="panel stack"><div class="row"><div class="avatar">${esc(p.name[0])}</div><div class="grow"><h3>${esc(p.name)}</h3><small>${esc(p.email)} · +91 ${esc(p.phone)}</small></div><span class="pill">${p.state==='Joined'?p.active?'Active':'Inactive':p.state}</span></div><p>${num}/3 orders · Alerts ${p.paired?'on':'off'}</p>${pos?map(pos,true):''}<div class="row wrap">${['edit',p.state==='Invited'?'resend':p.state==='Joined'?'suspend':'resume','remove'].map(k=>btn(k,k[0].toUpperCase()+k.slice(1),'',k==='remove'?'danger':'',p.id)).join('')}</div></div>`
+ const pos=p.uid&&S.gps[p.uid]&&Date.now()+delta-S.gps[p.uid].at<=60000&&S.gps[p.uid],num=S.orders.filter(o=>p.uid&&o.assignedPartnerUid===p.uid).length
+ return `<div class="panel stack"><div class="row"><div class="avatar">${esc(p.name[0])}</div><div class="grow"><h3>${esc(p.name)}</h3><small>${esc(p.email)} · +91 ${esc(p.phone)}</small></div><span class="pill">${p.state==='Joined'?p.active?'Active':'Inactive':p.state}</span></div><p>${num}/3 orders · Alerts ${p.paired?'on':'off'}</p>${pos?map(pos,true):''}<div class="row wrap">${p.state==='Joined'?btn('partnerDuty',p.active?'Make inactive':'Make active','','primary',p.id):''}${['edit',p.state==='Invited'?'resend':p.state==='Joined'?'suspend':'resume','remove'].map(k=>btn(k,k[0].toUpperCase()+k.slice(1),'',k==='remove'?'danger':'',p.id)).join('')}</div></div>`
  }).join('')||'<p>Invite your first partner to begin.</p>'}</div>`
 }
-function map(c,partner=false){return `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps?q=${Number(c.lat)},${Number(c.lon)}">${icon('pin')}${partner?'Partner GPS · '+date(c.at):'Open Maps'}</a>`}
+function map(c,partner=false){return `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(c.address||[c.lat,c.lon].join(","))}">${icon('pin')}${partner?'Partner GPS · '+date(c.at):'Open Maps'}</a>`}
 function settings(){
  const lang='<label>Dashboard language<select id="lang">'+['English','Hinglish','हिन्दी','ગુજરાતી'].map((x,i)=>'<option value="'+i+'" '+(Number(localStorage.haDeliveryLang||0)===i?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
- return `<div class="stack"><h2>Settings</h2><div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty()+'<a class="btn" href="../alerts/">Manage owner alerts</a>':duty()+btn('device','Connect this phone','bell')+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${installEvent?btn('install','Install HelloAloo'):''}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join(''):''}</div>`
+ return `<div class="stack"><h2>Settings</h2>${alertOptions()}<div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty()+'<a class="btn" href="../alerts/">Manage owner alerts</a>':duty()+btn('device','Connect this phone','bell')+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Feedback sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${installEvent?btn('install','Install HelloAloo'):''}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join(''):''}</div>`
 }
 function render(){
  if(!S)return
+ const focused=document.activeElement?.id==='filter',caret=$('filter')?.selectionStart
  const pages=['Home','Orders',...(S.owner?['Partners']:[]),'History','Settings']
  const list=page==='History'?historyRows:S.orders
  const filter=$('filter')?.value||''
  app.innerHTML=`<aside>${brand}<nav>${pages.map(k=>btn(k,k,k,page===k?'sel':'')).join('')}</nav><div class="foot" style="margin-top:auto"><b>${S.owner?'Owner':'Delivery partner'}</b><br><small>Shahpur, Ahmedabad</small></div></aside>
  <main><header class="spread"><div class="desktop"><span class="eyebrow">HelloAloo / ${page}</span><h2>${S.owner?'Owner dashboard':'Partner dashboard'}</h2></div>${brand}<div class="row">${btn('refresh','','refresh','round')}${btn('Settings',esc(S.email[0].toUpperCase()),'','avatar')}</div></header>
- ${page==='Home'?home():page==='Settings'?settings():page==='Partners'?team():`<div class="stack"><h2>${page}</h2>${page==='History'?'<small>Completed or closed orders among the latest 100 orders</small>'+stats([['check',list.filter(o=>o.status==='RECEIVED').length,'Delivered'],['cash','₹'+list.reduce((n,o)=>n+(o.status==='RECEIVED'&&o.method==='cod'?o.total:0),0),'COD taken'],['Orders',list.reduce((n,o)=>n+(o.status==='RECEIVED'?o.grams/1000:0),0),'Kg delivered']]):''}<input id="filter" type="search" placeholder="Search orders" value="${esc(filter)}"><div id="rows" class="stack">${rows(list)}</div></div>`}
+ ${page==='Home'?home():page==='Settings'?settings():page==='Partners'?team():`<div class="stack"><h2>${page}</h2>${page==='History'?'<small>Recent history · Totals for loaded orders</small>'+stats([['check',list.filter(o=>o.status==='RECEIVED').length,'Delivered'],['cash','₹'+list.reduce((n,o)=>n+(o.status==='RECEIVED'&&o.method==='cod'?o.total:0),0),'COD taken'],['Orders',list.reduce((n,o)=>n+(o.status==='RECEIVED'?o.grams/1000:0),0),'Kg delivered']]):''}<input id="filter" type="search" placeholder="Search orders" value="${esc(filter)}"><div id="rows" class="stack">${rows(list)}</div>${page==='History'&&cursor?btn('more','Load earlier orders'):''}</div>`}
  <p class="space"><small id="sync"></small> <small id="gps"></small></p></main>`
  translate(app)
  if($('lang'))$('lang').onchange=e=>{localStorage.haDeliveryLang=e.target.value;render()}
- if($('filter')){$('filter').oninput=()=>{$('rows').innerHTML=rows(list.filter(t=>Object.values(t).join(' ').toLowerCase().includes($('filter').value.toLowerCase())))};if(filter)$('filter').oninput()}
+ if($('filter')){$('filter').oninput=()=>{$('rows').innerHTML=rows(list.filter(t=>Object.values(t).join(' ').toLowerCase().includes($('filter').value.toLowerCase())))};if(filter)$('filter').oninput();if(focused){$('filter').focus({preventScroll:true});$('filter').setSelectionRange(caret,caret)}}
  clock()
 }
 function modal(title,html){
@@ -146,9 +187,11 @@ function openOrder(id){
  if(stage==='ON_ROUTE')actions=`<p id="gpsSheet">${esc(gpsText)}</p><form id="verify" class="stack">${cod?'<label class="row"><input type="checkbox" name="cash" required> Cash collected · ₹'+o.total+'</label>':''}<label>Enter secret code<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" placeholder="0000"></label><button class="primary">Verify &amp; complete delivery</button></form>`
  }
  modal('Order #'+esc(id.slice(-6)),`<div class="spread">${pill(o)}<small>${date(o.at)}</small></div><div class="row"><img width="70" src="${pic(o)}" alt=""><div><h3>${esc(o.product)} · ${o.grams/1000} kg</h3><p>₹${o.sub} + ₹${o.fee} delivery</p></div></div><div class="panel"><b>${cod?(o.paymentStatus==='PAID'?'Cash collected':'Collect cash'):'UPI paid'} · ₹${o.total}</b></div>
- ${o.name?`<h3>${esc(o.name)}</h3><p>${esc(o.address)}</p><div class="row wrap"><a class="btn" href="tel:${esc(o.phone)}">${icon('phone')}${esc(o.phone)}</a>${o.coords?map(o.coords):''}</div>`:''}
+ ${o.name?`<h3>${esc(o.name)}</h3><p>${esc(o.address)}</p><div class="row wrap"><a class="btn" href="tel:${esc(o.phone)}">${icon('phone')}${esc(o.phone)}</a>${o.address||o.coords?map(o.address?{address:o.address}:o.coords):''}${o.address&&o.coords?map(o.coords).replace('Open Maps','GPS pin'):''}</div>`:''}
+ ${partnerInfo(o)}
+ ${S.owner?'<div class="pair">'+btn('editPin','Edit code')+btn('deleteOrder','Delete order','','danger')+'</div><div id="manageOrder"></div>':''}
  ${actions}
- ${live&&S.owner?`<hr><b>${esc(assigned(o))}</b>${stage==='ON_ROUTE'?'<div id="location">'+(pos?map(pos,true):'Partner location unavailable')+'</div>':''}
+ ${live&&S.owner?`<hr>
  ${!mine?btn('self','Deliver myself','Orders'):''}
  <select id="target" aria-label="Choose partner"><option value="">Select active partner</option>${S.team.filter(p=>p.active&&p.uid!==o.assignedPartnerUid).map(p=>'<option value="'+esc(p.uid)+'">'+esc(p.name)+'</option>').join('')}</select>${btn('assign','Assign partner')}${btn('cancel','Cancel order','','danger')}`:''}<small>${esc(o.ref)}</small>`)
  if($('verify'))$('verify').onsubmit=e=>{e.preventDefault();unlockSound();send('verify',{ref:id,pin:e.target.elements.pin.value,cash:!!e.target.elements.cash?.checked})}
@@ -164,17 +207,29 @@ function tone(good){
 }
 function bad(k){hint(errors[k]);tone(false);sheet.classList.remove('pulse');void sheet.offsetWidth;sheet.classList.add('pulse');const f=$('verify')?.elements.pin;if(f){f.value='';f.focus()}}
 function success(){tone(true);selected='';modal('Delivery complete','<div class="success empty"><div class="tile">'+icon('check')+'</div><h2>Code verified</h2><p>Order received successfully.</p></div>'+btn('close','Done','','primary'))}
-function stopGps(){if(watch!==null)navigator.geolocation?.clearWatch(watch);watch=null;gpsText='';lastGps=0}
+function stopGps(){gpsSeq++;clearInterval(gpsTimer);if(watch!==null)navigator.geolocation?.clearWatch(watch);watch=null;gpsText='';lastGps=0}
 function track(){
  if(!S.orders.some(o=>o.assignedPartnerUid===S.uid&&o.deliveryStatus==='ON_ROUTE'))return stopGps()
  if(watch!==null)return
  if(!navigator.geolocation){gpsText='GPS unavailable';return}
  gpsText='Locating…'
- watch=navigator.geolocation.watchPosition(p=>{
- if(!S||watch===null||busy||Date.now()-lastGps<30000||Date.now()-p.timestamp>60000)return
- lastGps=Date.now()
- send('gps',{lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy},true).then(ok=>{if(watch!==null)gpsText=ok?'GPS shared · '+date(lastGps):'GPS update failed'})
- },()=>{gpsText='GPS unavailable. Check location permission.';send('gps',{off:true},true)},{enableHighAccuracy:true,maximumAge:15000,timeout:20000})
+ const seq=++gpsSeq,opts={enableHighAccuracy:true,maximumAge:5000,timeout:16000}
+ const update=p=>{
+  if(seq!==gpsSeq||!S||watch===null||Date.now()-lastGps<10000||Date.now()-p.timestamp>30000)return
+  lastGps=Date.now()
+  send('gps',{lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy},true).then(ok=>{
+   if(seq!==gpsSeq)return
+   if(!ok)lastGps=0
+   gpsText=ok?'GPS shared · '+date(lastGps):'GPS update failed'
+  })
+ }
+ const fail=e=>{
+  if(seq!==gpsSeq)return
+  gpsText='GPS unavailable. Check location permission.'
+  if(e.code===1){clearInterval(gpsTimer);send('gps',{off:true},true)}
+ }
+ watch=navigator.geolocation.watchPosition(update,fail,opts)
+ gpsTimer=setInterval(()=>{if(!document.hidden&&!busy&&Date.now()-lastGps>=15000)navigator.geolocation.getCurrentPosition(update,fail,opts)},18000)
 }
 async function device(){
  try{
@@ -190,6 +245,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return
  const {act:k,id}=b.dataset
  if(k==='close'){sheet.close();return}
+ if(k==='retrySync')return send(invite?'join':'sync',{invite})
  if(k==='login'){
  try{const p=new api.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await api.signInWithPopup(auth,p);if(account&&!S&&!busy)await send(invite?'join':'sync',{invite})}catch(err){login(err.code||'Sign-in failed')};return
  }
@@ -197,8 +253,34 @@ document.addEventListener('click',async e=>{
  if(['Home','Orders','Partners','History','Settings'].includes(k)){
  page=k;window.scrollTo(0,0);render();if(k==='History')send('history');return
  }
+ if(k==='more')return send('history',{cursor})
+ if(k==='alertMode'){quiet();localStorage.haOrderAlert=id==='1'?'system':'official';render();return}
+ if(k==='preview')return ring()
+ if(k==='partnerDuty'&&S.owner){
+  const p=S.team.find(p=>p.id===id)
+  if(p&&await send(k,{id,active:!p.active}))toast('Availability updated')
+  return
+ }
+ if(['deleteOrder','editPin'].includes(k)&&S.owner&&selected){
+  const ref=selected,del=k==='deleteOrder',suffix=ref.slice(-6),box=$('manageOrder')
+  box.innerHTML='<form class="panel stack" id="changeOrder"><label>'+(del?'Type '+esc(suffix)+' to permanently delete this order':'New 4-digit code')+'<input autocomplete="off" name="change" required '+(del?'maxlength="6" autocapitalize="characters"':'inputmode="numeric" pattern="[0-9]{4}" maxlength="4"')+'></label><small>'+(del?'Removes this document and changes history totals. Payment is not refunded.':'Tell the customer directly. Old receipts and emails keep the previous code.')+'</small><div class="pair">'+btn('dismissChange','Back')+'<button class="'+(del?'danger':'primary')+'">'+(del?'Delete forever':'Save code')+'</button></div><div role="alert" class="error"></div></form>'
+  const form=$('changeOrder')
+  form.elements.change.focus()
+  form.onsubmit=async event=>{
+   event.preventDefault()
+   const value=form.elements.change.value
+   if(del&&value.trim().toUpperCase()!==suffix){form.querySelector('.error').textContent='Order number does not match.';return}
+   if(selected!==ref||!sheet.open)return
+   if(await send(k,del?{ref,confirm:ref}:{ref,pin:value})){
+    if(del){sheet.close();toast('Order deleted')}
+    else {box.innerHTML='';hint('Code updated. Tell the customer directly.')}
+   }
+  }
+  return
+ }
+ if(k==='dismissChange'){$('manageOrder').innerHTML='';return}
  if(k==='refresh')return send(page==='History'?'history':'sync')
- if(k==='order')return openOrder(id)
+ if(k==='order'){quiet();return openOrder(id)}
  if(k==='invite'||k==='edit')return partnerForm(S.team.find(p=>p.id===id))
  if(['suspend','remove','resume','resend'].includes(k)){
  if(confirm(k+' this partner?')&&await send(k,{id}))toast('Partner updated');return
@@ -221,17 +303,22 @@ document.addEventListener('click',async e=>{
 function clock(){
  if(!S)return
  document.querySelectorAll('[data-until]').forEach(n=>n.textContent=Math.max(0,Math.ceil((Number(n.dataset.until)-Date.now()-delta)/1000))+'s')
+ if($('location')){const o=S.orders.find(t=>t.ref===selected);if(o&&S.gps?.[o.assignedPartnerUid]&&Date.now()+delta-S.gps[o.assignedPartnerUid].at>60000)$('location').textContent='No recent GPS fix'}
  if($('sync'))$('sync').textContent=(navigator.onLine?'Updated '+Math.floor((Date.now()-syncAt)/1000)+'s ago':'Offline · refresh before delivery')
  for(const id of ['gps','gpsSheet'])if($(id))$(id).textContent=gpsText
 }
 setInterval(clock,1000)
 setInterval(()=>{
- if(S&&!busy&&!document.hidden&&Date.now()-syncAt>=(S.orders.some(o=>o.expiresAt&&o.expiresAt<=Date.now()+delta)?1000:20000))send('sync',{},true)
+ if(S&&!busy&&!document.hidden&&Date.now()-syncAt>=(S.orders.some(o=>o.expiresAt&&o.expiresAt<=Date.now()+delta)?1000:S.orders.length?9000:20000))send('sync',{},true)
 },1500)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)send('sync',{},true)})
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e})
 if('serviceWorker' in navigator){
  navigator.serviceWorker.register('./sw.js').catch(()=>toast('Push unavailable'))
- navigator.serviceWorker.onmessage=e=>{pending=e.data.order;if(S)send('sync',{},true)}
+ navigator.serviceWorker.onmessage=async e=>{
+  if(e.data?.alert){e.ports[0]?.postMessage(await ring(e.data.alert))}
+  else if(e.data?.order)pending=e.data.order
+  if(S)send('sync',{},true)
+ }
 }
 boot()

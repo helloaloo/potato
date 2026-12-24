@@ -18,7 +18,7 @@ main{margin-left:240px;padding:30px clamp(24px,4vw,72px) 90px;max-width:1500px}h
 section{margin-top:24px}.order{display:flex;text-align:left;color:var(--ink);justify-content:space-between;width:100%;gap:16px;padding:16px;font-weight:600}.order img{width:62px;height:62px;background:#fff4d3;border-radius:18px}.order small,.order p{display:block;font-size:13px;font-weight:500}.order:hover{border-color:var(--green)}.pill{display:inline-block;font-size:12px;background:var(--soft);color:var(--green);padding:6px 11px;border-radius:30px;font-weight:800}.amber{color:#805009;background:#fff0bd}.right{text-align:right}.plain{background:none;padding:5px}.space{margin:20px 0}.empty{text-align:center;padding:35px 15px}.empty img{width:94px;animation:float 6s infinite}
 dialog{background:var(--p);color:var(--ink);border:none;border-radius:28px;padding:26px;width:min(510px,96%);max-height:92dvh;overflow:auto;overflow-wrap:anywhere}dialog[open]{animation:enter .28s ease-out}dialog::backdrop{background:#071e17a3;backdrop-filter:blur(6px)}body:has(dialog[open]){overflow:hidden}
 input,select,textarea{width:100%;padding:13px 14px;border:1px solid var(--line);background:var(--bg);border-radius:13px;font-size:16px;min-width:0}input:focus,select:focus{outline:1px solid var(--green)}label{display:grid;gap:6px;font-weight:700;font-size:14px}input[type=checkbox]{width:21px;height:21px;accent-color:#137953}input[name=pin]{text-align:center;letter-spacing:12px;font-size:26px;font-weight:bold}
-hr{border:0;border-top:1px solid var(--line);margin:4px 0}.error{color:var(--red)}dialog[open].pulse{animation:pulse .65s 3}@keyframes pulse{50%{box-shadow:inset 0 0 0 4px #e03b49}}.success{animation:enter .6s}.success .tile{margin:20px auto;width:76px;height:76px;background:#70dca0;box-shadow:0 5px #20845b}.success svg{width:45px;height:45px}
+hr{border:0;border-top:1px solid var(--line);margin:4px 0}.error{color:var(--red)}.pulse{animation:pulse .65s 3}@keyframes pulse{50%{box-shadow:inset 0 0 0 4px #e03b49}}.success{animation:enter .6s}.success .tile{margin:20px auto;width:76px;height:76px;background:#70dca0;box-shadow:0 5px #20845b}.success svg{width:45px;height:45px}
 #toast:not(:empty){position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#132f25;color:white;padding:14px 22px;border-radius:16px;z-index:8;width:max-content;max-width:90%}
 .login{min-height:100dvh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 20% 10%,#ffcf523b,transparent 45%),radial-gradient(circle at 85% 100%,#49b68c35,transparent 48%)}
 .login article{max-width:460px;width:100%;text-align:center;padding:32px;gap:22px;animation:enter .5s}.login .brand{justify-content:center;text-align:left}.art{position:relative;isolation:isolate}.art:before{content:'';position:absolute;inset:9% 0 0;margin:auto;width:190px;height:190px;background:#ffda72;border-radius:50%;z-index:-1}.art img{width:220px;height:220px;animation:float 5s infinite}.login h1{font-size:32px}.login button{min-height:54px}
@@ -44,3 +44,17 @@ dialog:has(button:disabled){cursor:progress}
 .hero .toggle{background:#fff;color:#12503b;box-shadow:0 3px #062e2155}.hero .toggle.on{background:#dcffe5}
 .toggle i:after{transition:margin .2s}
 @media(max-width:560px){.hero:has(.toggle+.sun) img{bottom:1%;height:68%}.hero .row{gap:10px}}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pair button{min-width:0;min-height:48px;white-space:normal;line-height:1.35}
+.alertOptions{background:linear-gradient(120deg,var(--p),var(--soft));border:1px solid var(--line)}
+.alertOptions h3{display:flex;align-items:center;gap:10px}
+.alertOptions [aria-pressed=true]{background:#116641;color:white;box-shadow:0 6px 16px #07271924}
+.order:focus-visible,.pair button:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+.order,.panel,.grow,main{min-width:0;overflow-wrap:anywhere}
+.order{transition:transform .2s,box-shadow .2s}
+@media(hover:hover){.order:hover{transform:translateY(-2px);box-shadow:0 10px 26px #0a372015}}
+@media(max-width:400px){.order{gap:7px;padding:10px}.order img{width:42px}.order>svg{display:none}.pair button{padding-inline:6px;font-size:.88rem}.hero img{max-width:30%}}
+dialog[open].pulse{animation:none;transform:none}
+dialog[open].pulse::after{content:"";position:fixed;inset:0;background:#f00;opacity:0;pointer-events:none;z-index:9999;animation:redAlert .88s ease-in-out 3}
+@keyframes redAlert{0%,100%{opacity:0}40%,60%{opacity:.5}}
+@media(prefers-reduced-motion:reduce){dialog[open].pulse::after{display:none}#hint{font-weight:800}}
