@@ -49,6 +49,7 @@ function show(content,title,freeze=false){
  if(!freeze){$('dismiss').setAttribute('aria-label',t('sheet.close'));bind('dismiss',dismiss)}
  if(!panel.open){panel.showModal();document.body.classList.add('locked');sfx('open')}
  panel.scrollTop=0;
+ if(motionOn()&&panel.animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)panel.querySelector('h2')?.animate?.([{opacity:.5,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:240,easing:'ease-out'});
  panel.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
 }
 function close(){
@@ -190,6 +191,9 @@ function totals(){
  const g=state.grams,m=state.method;
  return {sub:price.calculateProductSubtotal(id,g,m),fee:price.getDeliveryCharge(g),total:price.calculateOrderTotal(id,g,m)};
 }
+function notice(ref=''){
+ return '<a class="codeNote" href="./index.html#help'+(ref&&/^HA-[A-F0-9]{20}$/.test(ref)?'/'+ref:'')+'" target="_blank" rel="noopener noreferrer"><strong>'+t('help.save')+'</strong> '+t('help.fee')+' '+t('help.deny')+' <u>'+t('help.nav')+'</u></a>'
+}
 function bill(){
  const {sub,fee,total}=totals();
  return '<div class="bill"><p>'+t('p_'+id)+' · '+kg(state.grams)+' × '+t('rate')+'<b>'+money(sub)+'</b></p><p>'+t('fees.fee')+'<b>'+ (fee?money(fee):t('free'))+'</b></p><p>'+t('total')+'<strong>'+money(total)+'</strong></p></div>';
@@ -216,7 +220,7 @@ function update(){
  if(!price.isValidQuantity(state.grams))return;
  const g=state.grams;
  $('summary').innerHTML=(totals().fee?button('upgrade',t(g===1000?'same':'more')+' · '+kg(g+500)+icon('arrow'),'upgrade'):'<small class="good">'+t('saved')+'</small>')+
- bill()+button('order',t('hero.cta')+' · '+money(totals().total)+icon('arrow'));
+ bill()+notice()+button('order',t('hero.cta')+' · '+money(totals().total)+icon('arrow'));
  bind('upgrade',()=>document.querySelector('input[value="'+(g+500)+'"][name=grams]').click());
  bind('order',()=>{if(!valid())return expired();if(ready())payment()});
 }
@@ -225,7 +229,7 @@ function payment(){
  mode='method';progress(2);if(localTest())upiAvailable=false;
  if(!upiAvailable)state.method='cod';
  const options=['cod','online'].map(m=>'<label><input type="radio" name="method" value="'+m+'" '+(state.method===m?'checked':'')+(m==='online'&&!upiAvailable?' disabled':'')+'>'+icon(m==='online'?'bolt':'rupee')+t(m)+(m==='online'&&!upiAvailable?' ('+(checkingGateway?'…':t('upiOff'))+')':'')+'</label>').join('');
- show((localTest()?'<strong>Local test · No real order</strong>':'')+'<div class="methods">'+options+'</div>'+bill()+button('go',t(state.method==='cod'?'codGo':'payUPI')+' · '+money(totals().total)), 'HelloAloo · '+t('complete'));
+ show((localTest()?'<strong>Local test · No real order</strong>':'')+'<div class="methods">'+options+'</div>'+bill()+notice()+button('go',t(state.method==='cod'?'codGo':'payUPI')+' · '+money(totals().total)), 'HelloAloo · '+t('complete'));
  panel.querySelectorAll('[name=method]').forEach(r=>r.onchange=()=>{if(r.value==='online'&&!upiAvailable)return;state.method=r.value;payment();panel.querySelector(':checked')?.focus()});
  bind('go',()=>state.method==='cod'?confirmOrder():beginUPI());
 }
@@ -248,7 +252,7 @@ async function beginUPI(){
 function paymentWindow(){
  const a=activePayment;
  state.grams=a.grams;state.method='online';mode='waiting';progress(2);
- show('<p>'+a.ref+' · '+money(totals().total)+'</p><p>'+t('payNote')+'</p><a id="payLink" class="primary" target="_blank" rel="noopener noreferrer">'+t('openPay')+'</a>'+button('recheck',t('checkPay'),'secondary')+'<p id="verifyMsg" role="status"></p>'+button('exitUPI',t('home'),'text')+contact(),t('online'),true);
+ show('<p>'+a.ref+' · '+money(totals().total)+'</p><p>'+t('payNote')+'</p>'+notice()+'<a id="payLink" class="primary" target="_blank" rel="noopener noreferrer">'+t('openPay')+'</a>'+button('recheck',t('checkPay'),'secondary')+'<p id="verifyMsg" role="status"></p>'+button('exitUPI',t('home'),'text')+contact(),t('online'),true);
  $('payLink').href=a.url;
  bind('recheck',checkPayment);
  bind('exitUPI',()=>{if(window.confirm(t('exitUPI'))){clearTimeout(pollTimer);home()}});
@@ -299,16 +303,16 @@ function confirmOrder(){
      }
    completeOrder();
  };
- mode='placing';show('<div class="spinner"></div>',t('saving'),true);
- animation=setTimeout(save,motionOn()?650:0);
+ mode='placing';show('<div class="haSaving" role="status"><img width="76" height="76" src="icon-192.png" alt=""><div></div></div>',t('saving'),true);
+ save();
 }
 function completeOrder(){
    api.finish();state.address='';state.name='';state.phone='';mode='success';sfx('success');
    show('<img class="happy" src="'+(motionOn()?'assets/images/HelloAloo-Navbar.webp':'icon-192.png')+'" alt=""><div class="celebrate"><div class="seal">'+icon('check')+'</div>'+Array.from({length:16},(_,i)=>'<i style="--a:'+i*22.5+'deg"></i>').join('')+'</div><p>'+money(receipt.total)+' · '+t(receipt.method==='online'?'paid':'due')+'</p>',receipt.test?'Local test only':t('done'),true);
-   animation=setTimeout(reveal,motionOn()?3500:0);
+   animation=setTimeout(reveal,motionOn()?720:0);
 }
 function ticket(){
- return '<div role="status" id="mailState">'+(mailIssue?t('mailIssue'):'')+'</div><p>'+receipt.ref+'</p><strong class="good">'+t(receipt.method==='online'?'paid':'due')+' · '+money(receipt.total)+'</strong><p>'+t('hero.d1')+'</p><p>'+t('code')+'</p><div class="pin">'+[...receipt.code].map((n,i)=>'<b style="--n:'+i+'">'+n+'</b>').join('')+'</div><small>'+t('guard')+'</small>'+button('download',icon('download')+t('download'))+button('preview',t('preview'),'text');
+ return '<div role="status" id="mailState">'+(mailIssue?t('mailIssue'):'')+'</div><p>'+receipt.ref+'</p><strong class="good">'+t(receipt.method==='online'?'paid':'due')+' · '+money(receipt.total)+'</strong><p>'+t('hero.d1')+'</p><p>'+t('code')+'</p><div class="pin">'+[...receipt.code].map((n,i)=>'<b style="--n:'+i+'">'+n+'</b>').join('')+'</div><small>'+t('guard')+'</small>'+notice(receipt.ref)+button('download',icon('download')+t('download'))+button('preview',t('preview'),'text');
 }
 function ticketLinks(){
  bind('download',async()=>{

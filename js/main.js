@@ -189,7 +189,7 @@
 
   /* ---------------- Navigation ---------------- */
   const header = $('#site-header');
-  const sections = ['potato', 'about-us', 'contact-us'].map((id) => document.getElementById(id));
+  const sections = ['potato', 'about-us', 'contact-us', 'help'].map((id) => document.getElementById(id)).filter(Boolean);
   const navLinks = $$('.nav-link');
   const menuLinks = $$('.menu-link');
   let currentId = 'potato';
