@@ -4,9 +4,9 @@ self.addEventListener('push',event=>{
  try{data=event.data.json().data}catch{return}
  if(!data||!/^HA-[A-F0-9]{20}$|^helloaloo-test$/.test(data.tag)||typeof data.body!=='string')return;
  const icon=new URL('../icon-192.png',self.registration.scope).href;
- event.waitUntil(self.registration.showNotification(data.tag==='helloaloo-test'?'HelloAloo · Test':(['HelloAloo · Owner delivery','HelloAloo · Code locked','HelloAloo · Delivered'].includes(data.title)?data.title:'HelloAloo · New order'),{
+ event.waitUntil(showAlert(data.tag==='helloaloo-test'?'HelloAloo · Test':(['HelloAloo · Owner delivery','HelloAloo · Code locked','HelloAloo · Delivered'].includes(data.title)?data.title:'HelloAloo · New order'),{
   body:data.body.slice(0,120),icon,tag:data.tag,vibrate:[160,100,160],renotify:false
- }));
+ },data.tag));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
@@ -20,3 +20,22 @@ self.addEventListener('notificationclick',event=>{
   return tab?tab.focus():self.clients.openWindow(url);
  }));
 });
+
+async function showAlert(title,options,ref){
+ let custom=false
+ if(/^HelloAloo · (New delivery|Owner delivery|New order)$/.test(title)){
+  try{
+   const scope=new URL('../delivery/',self.registration.scope).href
+   const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+   const tab=tabs.find(w=>w.focused&&w.visibilityState==='visible'&&w.url.startsWith(scope))
+   if(tab)custom=await new Promise(resolve=>{
+    const channel=new MessageChannel()
+    channel.port1.onmessage=e=>resolve(e.data===true)
+    setTimeout(()=>resolve(false),1000)
+    tab.postMessage({alert:ref},[channel.port2])
+   })
+  }catch{}
+ }
+ if(custom){delete options.vibrate;options.silent=true}
+ return self.registration.showNotification(title,options)
+}
