@@ -82,3 +82,13 @@ html[data-motion=on] .haWin~.pin b{animation:haFlip .47s calc(.18s + var(--n)*.0
 @keyframes haPop{0%{transform:scale(.12) rotate(-19deg);opacity:0}60%{transform:scale(1.14) rotate(6deg);opacity:1}80%{transform:scale(.96)}100%{transform:none}}
 @keyframes haScatter{0%{opacity:0;transform:translateY(8px)}12%{opacity:1}55%{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:1}100%{transform:translate(var(--x),calc(var(--y) + 48px)) rotate(calc(var(--r) + 160deg));opacity:0}}
 @keyframes haFlip{0%{transform:perspective(220px) rotateX(-80deg);opacity:0}70%{transform:perspective(220px) rotateX(12deg);opacity:1}100%{transform:none}}
+
+.feeKey{display:flex;align-items:center;border:1px solid var(--edge);border-radius:14px;background:var(--bg);padding-left:13px}
+.feeKey b{white-space:nowrap;color:var(--brand-ink)}
+.feeKey #feeRef{min-width:0;padding-inline:4px;font:600 clamp(.83rem,3.65vw,1rem) monospace;background:transparent;border:none}
+.feeKey:focus-within{outline:2px solid var(--brand-ink)}
+#feeStatus:not(:empty){overflow-wrap:anywhere}
+#findFee:not(:has(#feePay:not([hidden]),.newPin)) #feeStatus{background:#fff0eb;color:#a42820}
+.feeResult:empty{display:none}.feeResult{display:grid;gap:12px;text-align:center;min-width:0}
+.feeResult canvas{width:100%;border-radius:16px}.feeResult button{background:var(--green-soft);color:var(--brand-ink)}
+.newPin{display:flex;gap:8px;justify-content:center}.newPin b{background:#ffe79b;color:#193128;border-radius:14px;font-size:1.6rem;padding:6px 14px}
