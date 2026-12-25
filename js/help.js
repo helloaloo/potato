@@ -29,7 +29,7 @@
  if(document.body.dataset.product)return
  const el=id=>document.getElementById(id),form=el('findFee'),field=el('feeRef'),status=el('feeStatus'),pay=el('feePay'),host=el('hostedPay'),check=el('feeCheck')
  let seq=0,waiting=false
- let poll,started=0
+ let poll,started=0,deadlineTimer
  const result=document.createElement('div')
  result.className='feeResult'
  form.append(result)
@@ -43,11 +43,12 @@
   view.onclick=async()=>{const canvas=await demoReceipt(data,t,false);if(view.isConnected){result.querySelector('canvas')?.remove();result.append(canvas);canvas.scrollIntoView({block:'nearest'})}}
   save.onclick=()=>demoReceipt(data,t,true).catch(()=>view.click())
  }
- const reset=()=>{clearTimeout(poll);started=0;result.replaceChildren();check.hidden=false;seq++;waiting=false;pay.hidden=host.hidden=true;status.textContent='';check.disabled=false;check.dataset.i18n='help.check';check.textContent=HelloAloo.t('help.check')}
+ const reset=()=>{clearTimeout(poll);clearTimeout(deadlineTimer);started=0;result.replaceChildren();check.hidden=false;seq++;waiting=false;pay.hidden=host.hidden=true;status.textContent='';check.disabled=false;check.dataset.i18n='help.check';check.textContent=HelloAloo.t('help.check')}
  field.oninput=()=>{field.value=field.value.trim().toUpperCase().replace(/^HA-/,'');reset()}
  const normalize=()=>field.value.trim().toUpperCase().replace(/^HA-/,'')
- let approved=''
+ let approved='',guardPay
  pay.onclick=e=>{
+  if(pay.hasAttribute('href'))return guardPay?.(e)
   if(!pay.hasAttribute('href')){
    e.preventDefault()
    if(approved==='HA-'+normalize()&&!check.disabled)update('start')
@@ -59,7 +60,8 @@
   if(Date.now()-started<180000)poll=setTimeout(()=>{if(!document.hidden&&n===seq)update('poll')},8000)
  }
  async function update(phase='lookup'){
-  clearTimeout(poll)
+  clearTimeout(poll);clearTimeout(deadlineTimer)
+  const sent=Date.now()
   const ref='HA-'+normalize(),n=++seq,t=HelloAloo.t
   approved=''
   pay.hidden=host.hidden=true
@@ -75,8 +77,17 @@
    const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,client,phase,check:phase!=='start'}),signal:AbortSignal.timeout(30000),credentials:'omit'})
    const r=await res.json()
    if(n!==seq)return
-   if(r.disabled||r.code==='other-device'||r.expired){
-    status.textContent=r.disabled?'UPI is unavailable. Contact the owner.':r.expired?'Payment expired. Check approval again.':'Continue in the browser that started payment.'
+   if(r.ok&&r.reconciling){
+    status.textContent='Confirming the previous payment. Do not pay again.'
+    check.dataset.i18n='help.retry';check.textContent=t('help.retry');schedule(n);return
+   }
+   if(r.ok&&r.expired){
+    waiting=false;started=0
+    status.textContent='Payment session ended. If money was debited, contact the owner. Otherwise check approval for a new link.'
+    check.dataset.i18n='help.check';check.textContent=t('help.check');return
+   }
+   if(r.disabled||r.code==='other-device'){
+    status.textContent=r.disabled?'UPI is unavailable. Contact the owner.':'Continue in the browser that started payment.'
     waiting=false;started=0;check.dataset.i18n='help.check';check.textContent=t('help.check');return
    }
    if(!r.ok){
@@ -92,9 +103,16 @@
    if(!/^https:\/\/famgateway\.in\/pay\.php\?order_id=fg_[a-zA-Z0-9_-]+$/.test(r.checkout))throw Error()
    const url=new URL(r.intent||r.checkout),q=url.searchParams
    const direct=url.protocol==='upi:'&&url.hostname==='pay'&&q.getAll('am').length===1&&/^5(\.0{1,2})?$/.test(q.get('am'))&&q.get('cu')==='INR'&&q.get('pa')
+   const deadline=sent+Math.min(300000,Number(r.remainingMs??300000))
+   const stale=()=>!(deadline>Date.now()+1000)
+   if(stale()){status.textContent='Checking previous payment. Do not pay again.';schedule(n);return}
+   const guard=e=>{if(stale()){e.preventDefault();if(n===seq)update('poll')}}
+   host.onclick=guard
+   guardPay=guard
+   deadlineTimer=setTimeout(()=>{if(n===seq)update('poll')},deadline-Date.now())
    pay.href=direct?r.intent:r.checkout;pay.hidden=false
    host.href=r.checkout;host.hidden=!direct
-   status.textContent=success+' · FamGateway'
+   status.textContent=success+' · FamGateway · Valid until '+new Date(deadline).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST. If debited, check payment instead of paying again.'
    check.dataset.i18n='help.retry';check.textContent=t('help.retry')
    schedule(n)
    if(phase==='start'){
