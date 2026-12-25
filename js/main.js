@@ -353,16 +353,36 @@
       document.head.append(style);document.body.append(card);
     }
     card.textContent={en:'Ordering closed',hing:'Abhi ordering band hai',hi:'अभी ऑर्डर बंद हैं',gu:'હાલ ઓર્ડર બંધ છે'}[prefs.lang];
-    const hours=document.createElement('small');hours.textContent='11:00 AM – 9:00 PM IST';card.append(hours);
+    const hours=document.createElement('small');hours.textContent='Regular hours · 11:00 AM – 9:00 PM IST';card.append(hours);
     if(!card.open)card.showModal();
     clearTimeout(closedTimer);closedTimer=setTimeout(()=>card.close(),3000);
   }
-  function startCheckout(id, trigger) {
-    if(window.DemoStore?.inHours&&!DemoStore.local&&!DemoStore.inHours())return closedNotice();
+  let checkingOrder=false, shopMode=null, pendingMode=null;
+  function readMode(){
+    if(pendingMode)return pendingMode;
+    pendingMode=fetch(CFG.ordersUrl,{method:'POST',body:JSON.stringify({action:'capabilities'}),credentials:'omit',signal:AbortSignal.timeout(11000)})
+      .then(r=>r.json()).then(r=>{
+       if(r.ok&&typeof r.ordering?.open==='boolean')shopMode={open:r.ordering.open,expires:Date.now()+Math.min(10000,r.ordering.next-r.serverTime)};
+       return r;
+      }).finally(()=>{pendingMode=null});
+    return pendingMode;
+  }
+  async function startCheckout(id, trigger) {
+    let available;
+    if(window.DemoStore?.inHours&&!DemoStore.local){
+      if(checkingOrder)return;
+      if(!shopMode||shopMode.expires<=Date.now()){
+        checkingOrder=true;
+        trigger?.setAttribute('aria-busy','true');
+        try{await readMode()}catch{}finally{checkingOrder=false;trigger?.removeAttribute('aria-busy')}
+      }
+      available=shopMode&&shopMode.expires>Date.now()?shopMode.open:DemoStore.inHours();
+      if(!available)return closedNotice();
+    }
     if(location.protocol==='file:'){alert('Open site/index.html with Live Server on localhost or 127.0.0.1 to place an order.');return;}
     const item = CFG.products[id];
     if (!item) return;
-    if (window.DemoStore?.enabled && DemoStore.begin(id)) {
+    if (window.DemoStore?.enabled && DemoStore.begin(id,available)) {
       location.assign(item.checkoutUrl);
       return;
     }
@@ -413,8 +433,7 @@
   $$('[data-fees]').forEach(b=>b.onclick=()=>openOverlay($('#fees-modal'),b));
   // Don't advertise UPI until the merchant has enabled it.
   if(typeof location!=='undefined' && location.protocol==='https:' && location.href){
-    fetch(CFG.ordersUrl,{method:'POST',body:JSON.stringify({action:'capabilities'}),credentials:'omit'})
-     .then(r=>r.json()).then(r=>{
+    readMode().then(r=>{
       if(r.ok&&r.upi===true){
        const updatePay=()=>{const tag=document.querySelector('[data-i18n="price.pay"]');if(tag)tag.textContent=t('price.pay')+' · UPI'};
        langHooks.push(updatePay);updatePay();

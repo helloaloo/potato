@@ -8,8 +8,8 @@
  const hosted=(local||location.protocol==='https:' && ['helloaloo.web.app','helloaloo.firebaseapp.com','helloaloo.github.io'].includes(location.hostname)) &&
    /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.ordersUrl);
  const enabled=hosted;
- function begin(id){
-   if((!local&&!inHours()) || !enabled || !Object.hasOwn(cfg.products,id))return false;
+ function begin(id,available=inHours()){
+   if((!local&&!available) || !enabled || !Object.hasOwn(cfg.products,id))return false;
    try{
      sessionStorage.setItem(key,JSON.stringify({id,token:Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''),until:Date.now()+1800000}));
      return true;
