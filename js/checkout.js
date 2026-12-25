@@ -258,9 +258,10 @@ async function beginUPI(){
  if(!valid())return expired();if(locked||!ready()||!coords)return;
  show(packing(),t('payUPI'),true);
  try{
+  const sent=Date.now();
   const a=await CODOrders.call({action:'startUPI',token:session.token,phone:'+91'+state.phone,product:id,method:'online',name:state.name,address:state.address,grams:state.grams,confirmed:state.agree,coords:{...coords,at:coords.at+clockOffset},total:totals().total});
   if(!/^fg_[A-Za-z0-9_-]+$/.test(a.gatewayId)||a.checkout!=='https://famgateway.in/pay.php?order_id='+a.gatewayId||a.total!==totals().total)throw Error();
-  activePayment={ref:a.ref,url:a.checkout,grams:state.grams,until:Date.now()+300000};
+  activePayment={ref:a.ref,url:a.checkout,intent:a.intent,grams:state.grams,until:sent+Math.min(300000,Number(a.remainingMs??300000))};
   try{sessionStorage.setItem(payKey,JSON.stringify(activePayment))}catch{}
   paymentWindow();
  }catch(e){
@@ -274,8 +275,16 @@ async function beginUPI(){
 function paymentWindow(){
  const a=activePayment;
  state.grams=a.grams;state.method='online';mode='waiting';progress(2);
- show('<p>#'+a.ref.slice(-6)+' · '+money(totals().total)+'</p><p>'+t('payNote')+'</p>'+notice()+'<a id="payLink" class="primary" target="_blank" rel="noopener noreferrer">'+t('openPay')+'</a>'+button('recheck',t('checkPay'),'secondary')+'<p id="verifyMsg" role="status"></p>'+button('exitUPI',t('home'),'text')+contact(),t('online'),true);
+ const direct=window.helloAlooIntent?.(a.intent,totals().total);
+ const mobile=direct&&a.until>Date.now()+30000?'<a id="payApp" class="primary" style="display:flex;justify-content:center;align-items:center;text-decoration:none">'+t('help.app')+' · '+money(totals().total)+'</a>':'';
+ show('<p>#'+a.ref.slice(-6)+' · '+money(totals().total)+'</p><p>'+t('payNote')+'</p>'+notice()+mobile+'<a id="payLink" class="primary" target="_blank" rel="noopener noreferrer">'+t('openPay')+'</a>'+button('recheck',t('checkPay'),'secondary')+'<p id="verifyMsg" role="status"></p>'+'<div style="display:flex;justify-content:center;align-items:center;gap:16px;flex-wrap:wrap">'+button('exitUPI',t('home'),'text')+contact()+'</div>',t('online'),true);
  $('payLink').href=a.url;
+ if(mobile){
+  const link=$('payApp');link.href=direct;
+  const expire=()=>{link.style.display='none';link.removeAttribute('href')};
+  link.onclick=e=>{if(activePayment!==a||Date.now()+30000>=a.until){e.preventDefault();expire();checkPayment()}};
+  setTimeout(expire,a.until-Date.now()-30000);
+ }
  bind('recheck',checkPayment);
  bind('exitUPI',()=>{if(window.confirm(t('exitUPI'))){clearTimeout(pollTimer);home()}});
 
@@ -293,7 +302,7 @@ async function checkPayment(){
    activePayment=null;try{sessionStorage.removeItem(payKey)}catch{}
    completeOrder();return;
   }
-  $('verifyMsg').textContent=t('payNote');
+  $('verifyMsg').textContent='';
  }catch{$('verifyMsg').textContent=t('payNote')}
  finally{
   pollBusy=false;

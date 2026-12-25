@@ -1,5 +1,17 @@
 (()=>{
+ // Both buttons must retain the gateway's original transaction reference.
+ window.helloAlooIntent=(raw,amount)=>{
+  try{
+   if(typeof raw!=='string'||!raw.startsWith('upi://pay?')||/[#\s]/.test(raw))return ''
+   const q=new URL(raw).searchParams
+   if(['pa','am','cu'].some(k=>q.getAll(k).length!==1)||q.get('cu')!=='INR'||!/^\d+(\.\d{1,2})?$/.test(q.get('am'))||Number(q.get('am'))!==amount)return ''
+   if(!/^[a-z0-9._-]+@[a-z0-9.-]+$/i.test(q.get('pa'))||!(q.get('tr')||q.get('tn')))return ''
+   return raw
+  }catch{return ''}
+ }
  const rows={
+ 'help.app':['Pay via UPI app','UPI app se pay karo','UPI ऐप से भुगतान करें','UPI ઍપથી ચૂકવો'],
+ 'help.qr':['Open secure checkout · QR','Secure checkout · QR','सुरक्षित चेकआउट · QR','સુરક્ષિત ચેકઆઉટ · QR'],
  'help.success':['Owner approved · ₹5 unpaid','Owner approval mila · ₹5 baaki','मंज़ूरी मिली · ₹5 बाकी','મંજૂરી મળી · ₹5 બાકી'],
  'help.pending':['Checking ₹5 payment…','₹5 payment check ho raha hai…','₹5 का भुगतान जाँच रहे हैं…','₹5 ની ચુકવણી તપાસી રહ્યા છીએ…'],
  'help.keep':['Keep your 4-digit code','4-digit code sambhal ke rakho','4 अंकों का कोड संभालें','4 અંકનો કોડ સાચવો'],
@@ -65,12 +77,16 @@
   const ref='HA-'+normalize(),n=++seq,t=HelloAloo.t
   delete status.dataset.state
   approved=''
-  pay.hidden=host.hidden=true
-  pay.removeAttribute('href')
+  const clearLinks=()=>{
+   pay.hidden=host.hidden=true
+   pay.removeAttribute('href');host.removeAttribute('href')
+  }
+  const refreshing=phase==='poll'&&!pay.hidden&&pay.hasAttribute('href')
+  if(!refreshing)clearLinks()
   pay.removeAttribute('role')
   pay.removeAttribute('tabindex')
   if(!/^HA-[A-F0-9]{20}$/.test(ref)){status.textContent='Enter the 20 characters after HA- from the owner.';return}
-  check.hidden=false;check.disabled=true;status.textContent=phase==='poll'?t('help.pending'):'…'
+  check.hidden=false;check.disabled=true;if(!refreshing)status.textContent=phase==='poll'?t('help.pending'):'…'
   try{
    const key='ha.fee.'+ref
    let client=localStorage.getItem(key)
@@ -78,6 +94,7 @@
    const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,client,phase,check:phase!=='start'}),signal:AbortSignal.timeout(30000),credentials:'omit'})
    const r=await res.json()
    if(n!==seq)return
+   clearLinks()
    if(r.ok&&r.reconciling){
     status.textContent='The payment window has ended. FamGateway still shows pending. Check payment again in 30 seconds. Do not pay twice.'
     check.dataset.i18n='help.retry';check.textContent=t('help.retry');schedule(n);return
@@ -98,15 +115,15 @@
    if(r.paid){check.hidden=true;waiting=false;showReceipt(r.receipt,ref);return}
    const success=t('help.success')+' · #'+ref.slice(-6)
    if(r.approved){
-    approved=ref;status.textContent=success;check.hidden=true;pay.hidden=false
+    pay.removeAttribute('target')
+    approved=ref;pay.dataset.i18n='help.pay';pay.textContent=t('help.pay');status.textContent=success;check.hidden=true;pay.hidden=false
     pay.setAttribute('role','button');pay.tabIndex=0;return
    }
    if(!/^https:\/\/famgateway\.in\/pay\.php\?order_id=fg_[a-zA-Z0-9_-]+$/.test(r.checkout))throw Error()
-   const url=new URL(r.intent||r.checkout),q=url.searchParams
-   const direct=url.protocol==='upi:'&&url.hostname==='pay'&&q.getAll('am').length===1&&/^5(\.0{1,2})?$/.test(q.get('am'))&&q.get('cu')==='INR'&&q.get('pa')
+   const direct=window.helloAlooIntent(r.intent,5)
    const deadline=sent+Math.min(300000,Number(r.remainingMs??300000))
    const stale=()=>!(deadline>Date.now()+30000)
-   if(stale()||deadline-Date.now()<30000){
+   if(stale()){
     status.textContent='This session is ending. Wait for the status check before retrying.'
     schedule(n);return
    }
@@ -114,21 +131,19 @@
    host.onclick=guard
    guardPay=guard
    deadlineTimer=setTimeout(()=>{if(n===seq)update('poll')},deadline-Date.now()-30000)
-   // Keep the transaction reference and amount intact. Use the literal VPA separator used by Paytm.
-   const intent=direct&&!q.has('sign')&&q.getAll('pa').length===1
-    ?r.intent.replace(/([?&]pa=[a-z0-9._-]+)%40([a-z0-9.-]+)(?=&|$)/i,'$1@$2'):r.intent
-   pay.href=direct?intent:r.checkout;pay.hidden=false
-   host.href=r.checkout;host.hidden=!direct
+   pay.dataset.i18n='help.qr';pay.textContent=t('help.qr')+' · ₹5'
+   pay.href=r.checkout;pay.target='_blank';pay.rel='noopener noreferrer';pay.hidden=false
+   host.removeAttribute('target');host.textContent=t('help.app')+' · ₹5'
+   host.hidden=!direct
+   if(direct)host.href=direct
+   else host.removeAttribute('href')
    status.dataset.state='pending'
-   status.textContent='₹5 payment not confirmed · #'+ref.slice(-6)+' · Valid until '+new Date(deadline).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST. If your UPI app shows a failure, check payment first. If debited, do not pay again.'
+   status.textContent='Choose QR or one UPI app. Pay only once · #'+ref.slice(-6)+' · Valid until '+new Date(deadline).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST. ₹5 payment not confirmed. If debited, do not pay again.'
    check.dataset.i18n='help.retry';check.textContent=t('help.retry')
    schedule(n)
-   if(phase==='start'){
-    if(direct)location.href=pay.href
-    else {history.replaceState(null,'','#help/'+ref);location.assign(r.checkout)}
-   }
+   // A deliberate tap opens either link, including on browsers blocking async redirects.
   }catch{
-   if(n===seq){status.textContent=t('help.fail');if(waiting||phase==='start')schedule(n)}
+   if(n===seq){clearLinks();status.textContent=t('help.fail');if(waiting||phase==='start')schedule(n)}
   }finally{if(n===seq)check.disabled=false}
  }
  pay.onkeydown=e=>{if(!pay.hasAttribute('href')&&['Enter',' '].includes(e.key)){e.preventDefault();pay.click()}}
