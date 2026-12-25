@@ -1,5 +1,7 @@
 (()=>{
  const rows={
+ 'help.success':['Verification successful','Verification successful','पुष्टि सफल हुई','ચકાસણી સફળ થઈ'],
+ 'help.pending':['Checking ₹5 payment…','₹5 payment check ho raha hai…','₹5 का भुगतान जाँच रहे हैं…','₹5 ની ચુકવણી તપાસી રહ્યા છીએ…'],
  'help.keep':['Keep your 4-digit code','4-digit code sambhal ke rakho','4 अंकों का कोड संभालें','4 અંકનો કોડ સાચવો'],
  'help.short':['Share only at delivery. Lost it? Verify your details or proof and pay ₹5 extra. No verification, no handover.','Delivery par hi batao. Code kho gaya? Details ya proof verify karao aur ₹5 extra do. Bina verification delivery nahi hogi.','डिलीवरी पर ही बताएं। कोड खो गया? जानकारी या प्रमाण की पुष्टि कराकर ₹5 अतिरिक्त दें। बिना पुष्टि डिलीवरी नहीं होगी।','ડિલિવરી વખતે જ આપો. કોડ ખોવાયો? વિગતો કે પુરાવાની ચકાસણી કરાવી ₹5 વધારાના આપો. ચકાસણી વિના ડિલિવરી નહીં મળે.'],
  'help.find':['Look for your receipt','Receipt check karo','रसीद खोजें','રસીદ શોધો'],
@@ -43,40 +45,74 @@
  }
  const reset=()=>{clearTimeout(poll);started=0;result.replaceChildren();check.hidden=false;seq++;waiting=false;pay.hidden=host.hidden=true;status.textContent='';check.disabled=false;check.dataset.i18n='help.check';check.textContent=HelloAloo.t('help.check')}
  field.oninput=()=>{field.value=field.value.trim().toUpperCase().replace(/^HA-/,'');reset()}
- async function update(){
+ const normalize=()=>field.value.trim().toUpperCase().replace(/^HA-/,'')
+ let approved=''
+ pay.onclick=e=>{
+  if(!pay.hasAttribute('href')){
+   e.preventDefault()
+   if(approved==='HA-'+normalize()&&!check.disabled)update('start')
+  }
+ }
+ function schedule(n){
+  waiting=true
+  if(!started)started=Date.now()
+  if(Date.now()-started<180000)poll=setTimeout(()=>{if(!document.hidden&&n===seq)update('poll')},8000)
+ }
+ async function update(phase='lookup'){
   clearTimeout(poll)
-  const ref='HA-'+field.value.trim().toUpperCase().replace(/^HA-/,''),n=++seq,t=HelloAloo.t
+  const ref='HA-'+normalize(),n=++seq,t=HelloAloo.t
+  approved=''
   pay.hidden=host.hidden=true
-  if(!/^HA-[A-F0-9]{20}$/.test(ref)){status.textContent=t('help.wait');return}
-  check.hidden=false;check.disabled=true;status.textContent='…'
+  pay.removeAttribute('href')
+  pay.removeAttribute('role')
+  pay.removeAttribute('tabindex')
+  if(!/^HA-[A-F0-9]{20}$/.test(ref)){status.textContent='Enter the 20 characters after HA- from the owner.';return}
+  check.hidden=false;check.disabled=true;status.textContent=phase==='poll'?t('help.pending'):'…'
   try{
    const key='ha.fee.'+ref
    let client=localStorage.getItem(key)
    if(!client){client=Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,'0')).join('');localStorage.setItem(key,client)}
-   const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,client,check:true}),signal:AbortSignal.timeout(20000),credentials:'omit'})
+   const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,client,phase,check:phase!=='start'}),signal:AbortSignal.timeout(30000),credentials:'omit'})
    const r=await res.json()
    if(n!==seq)return
-   if(r.disabled||r.code==='other-device'||r.expired){status.textContent=r.disabled?'UPI is unavailable. Contact the owner.':r.expired?'Payment expired. Check approval again.':'Continue in the browser that started recovery.';waiting=false;return}
-   if(!r.ok){status.textContent=t('help.wait');waiting=false;return}
+   if(r.disabled||r.code==='other-device'||r.expired){
+    status.textContent=r.disabled?'UPI is unavailable. Contact the owner.':r.expired?'Payment expired. Check approval again.':'Continue in the browser that started payment.'
+    waiting=false;started=0;check.dataset.i18n='help.check';check.textContent=t('help.check');return
+   }
+   if(!r.ok){
+    if(r.code!=='missing')throw Error()
+    status.textContent=t('help.wait');waiting=false;return
+   }
    if(r.paid){check.hidden=true;waiting=false;showReceipt(r.receipt,ref);return}
+   const success=t('help.success')+' · #'+ref.slice(-6)
+   if(r.approved){
+    approved=ref;status.textContent=success;check.hidden=true;pay.hidden=false
+    pay.setAttribute('role','button');pay.tabIndex=0;return
+   }
    if(!/^https:\/\/famgateway\.in\/pay\.php\?order_id=fg_[a-zA-Z0-9_-]+$/.test(r.checkout))throw Error()
    const url=new URL(r.intent||r.checkout),q=url.searchParams
    const direct=url.protocol==='upi:'&&url.hostname==='pay'&&q.getAll('am').length===1&&/^5(\.0{1,2})?$/.test(q.get('am'))&&q.get('cu')==='INR'&&q.get('pa')
    pay.href=direct?r.intent:r.checkout;pay.hidden=false
    host.href=r.checkout;host.hidden=!direct
-   waiting=true;status.textContent='FamGateway · ₹5 · #'+ref.slice(-6)
-   if(!started)started=Date.now()
-   check.hidden=Date.now()-started<180000
-   if(check.hidden)poll=setTimeout(()=>{if(!document.hidden&&n===seq)update()},12000)
+   status.textContent=success+' · FamGateway'
    check.dataset.i18n='help.retry';check.textContent=t('help.retry')
-  }catch{if(n===seq)status.textContent=t('help.fail')}finally{if(n===seq)check.disabled=false}
+   schedule(n)
+   if(phase==='start'){
+    if(direct)location.href=pay.href
+    else {history.replaceState(null,'','#help/'+ref);location.assign(r.checkout)}
+   }
+  }catch{
+   if(n===seq){status.textContent=t('help.fail');if(waiting||phase==='start')schedule(n)}
+  }finally{if(n===seq)check.disabled=false}
  }
- form.onsubmit=e=>{e.preventDefault();update()}
+ pay.onkeydown=e=>{if(!pay.hasAttribute('href')&&['Enter',' '].includes(e.key)){e.preventDefault();pay.click()}}
+ form.onsubmit=e=>{e.preventDefault();if(!check.disabled&&!check.hidden)update(waiting?'poll':'lookup')}
  function load(){
   const m=location.hash.match(/^#help\/(HA-[A-F0-9]{20})$/)
   if(m){field.value=m[1].slice(3);reset();el('help').scrollIntoView();update()}
  }
  window.addEventListener('load',load)
  window.addEventListener('hashchange',load)
- document.addEventListener('visibilitychange',()=>{if(waiting&&!document.hidden&&!check.disabled)update()})
+ window.addEventListener('pageshow',e=>{if(e.persisted&&waiting&&!check.disabled)update('poll')})
+ document.addEventListener('visibilitychange',()=>{if(waiting&&!document.hidden&&!check.disabled)update('poll')})
 })()
