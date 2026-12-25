@@ -1,3 +1,4 @@
+self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()))
 // Scoped only to /alerts/. Data-only FCM web push. No customer page caching.
 self.addEventListener('push',event=>{
  let data;
@@ -23,16 +24,17 @@ self.addEventListener('notificationclick',event=>{
 
 async function showAlert(title,options,ref){
  let custom=false
- if(/^HelloAloo · (New delivery|Owner delivery|New order)$/.test(title)){
+ if(/^HelloAloo · (New delivery|Owner delivery|New order|Test)$/.test(title)){
   try{
    const scope=new URL('../delivery/',self.registration.scope).href
    const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})
-   const tab=tabs.find(w=>w.focused&&w.visibilityState==='visible'&&w.url.startsWith(scope))
+   const eligible=tabs.filter(w=>w.url.startsWith(scope))
+   const tab=eligible.find(w=>w.focused)||eligible.find(w=>w.visibilityState==='visible')||eligible[0]
    if(tab)custom=await new Promise(resolve=>{
     const channel=new MessageChannel()
     channel.port1.onmessage=e=>resolve(e.data===true)
-    setTimeout(()=>resolve(false),1000)
-    tab.postMessage({alert:ref},[channel.port2])
+    setTimeout(()=>resolve(false),2200)
+    tab.postMessage({alert:ref,until:Date.now()+2000},[channel.port2])
    })
   }catch{}
  }
