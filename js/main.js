@@ -353,7 +353,7 @@
       document.head.append(style);document.body.append(card);
     }
     card.textContent={en:'Ordering closed',hing:'Abhi ordering band hai',hi:'अभी ऑर्डर बंद हैं',gu:'હાલ ઓર્ડર બંધ છે'}[prefs.lang];
-    const hours=document.createElement('small');hours.textContent='11:00 AM – 6:00 PM IST';card.append(hours);
+    const hours=document.createElement('small');hours.textContent='11:00 AM – 9:00 PM IST';card.append(hours);
     if(!card.open)card.showModal();
     clearTimeout(closedTimer);closedTimer=setTimeout(()=>card.close(),3000);
   }
@@ -401,7 +401,7 @@
        hi:['फ़ैमिली पैक · 2.5 किलो ₹50 में','इस वजन पर तीनों किस्मों की डिलीवरी मुफ़्त। शुल्क देखें।'],
        gu:['ફેમિલી પૅક · 2.5 કિલો ₹50માં','આ વજન પર ત્રણેય જાતની ડિલિવરી મફત. ચાર્જ જુઓ.']
       }[prefs.lang];
-      promo.innerHTML='<img src="assets/images/baby-aloo.webp" alt=""><span><b>'+head+'</b><small>'+copy+'</small><small>11 AM – 6 PM IST · Shahpur · 1 km</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12H21M14 5L21 12L14 19" stroke="currentColor" fill="none" stroke-width="2"/></svg>';
+      promo.innerHTML='<img src="assets/images/baby-aloo.webp" alt=""><span><b>'+head+'</b><small>'+copy+'</small><small>11 AM – 9 PM IST · Shahpur · 1 km</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12H21M14 5L21 12L14 19" stroke="currentColor" fill="none" stroke-width="2"/></svg>';
       promo.hidden=!Object.keys(CFG.products).every(id=>PR.calculateOrderTotal(id,2500,'cod')===50&&PR.getDeliveryCharge(2500)===0);
       promo.style.display=promo.hidden?'none':'flex';
     };

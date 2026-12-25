@@ -3,7 +3,7 @@
  const local=["localhost","127.0.0.1","[::1]"].includes(location.hostname)&&["http:","https:"].includes(location.protocol);
  const inHours=(ms=Date.now())=>{
    const h=new Date(ms+19800000).getUTCHours();
-   return h>=11&&h<18;
+   return h>=11&&h<21;
  };
  const hosted=(local||location.protocol==='https:' && ['helloaloo.web.app','helloaloo.firebaseapp.com','helloaloo.github.io'].includes(location.hostname)) &&
    /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(cfg.ordersUrl);

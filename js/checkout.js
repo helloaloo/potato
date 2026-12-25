@@ -131,6 +131,48 @@ async function send(){
  }
  state.checked=true;sfx('success');draw();$('detect').focus();
 }
+let clockOffset=0;
+function readFix(seq,done){
+ let tries=0,last='timeout',ended=false;
+ const finish=k=>{
+  if(seq!==gps||ended)return;
+  ended=true;clearTimeout(gpsTimer);done(k);
+ };
+ gpsTimer=setTimeout(()=>finish(last),30000);
+ function attempt(){
+  if(seq!==gps||ended)return;
+  tries++;
+  const retry=k=>{
+   if(seq!==gps||ended)return;
+   last=k;
+   if(k==='denied'||tries>=5)return finish(k);
+   setTimeout(attempt,Math.min(2000,tries*550));
+  };
+  try{
+   navigator.geolocation.getCurrentPosition(({coords:c,timestamp})=>{
+    if(seq!==gps||ended)return;
+    const at=timestamp||Date.now();
+    if(Math.abs(Date.now()-at)>60000)return retry('weak');
+    const key=api.classify(api.distance(c.latitude,c.longitude),c.accuracy);
+    if(key==='weak'||(key==='outside'&&c.accuracy>150))return retry('weak');
+    if(key==='inside')coords={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,at};
+    finish(key);
+   },e=>retry(({1:'denied',2:'unavailable',3:'timeout'})[e.code]||'unavailable'),
+   {enableHighAccuracy:true,timeout:tries===1?11000:8000,maximumAge:0});
+  }catch(e){retry(e.name==='SecurityError'?'denied':'unavailable')}
+ }
+ attempt();
+}
+function refreshFix(){
+ show('<p role="status">'+t('checking')+'</p>',t('refreshGPS'),true);
+ readFix(++gps,key=>{
+  locked=false;
+  if(key==='inside'){state.location='inside';payment();return}
+  coords=null;state.location=key;mode='gpsError';
+  show('<p>'+t(key)+'</p>'+button('retryGPS',t('detect')),t('refreshGPS'));
+  bind('retryGPS',refreshFix);
+ });
+}
 function locationUI(){
  const status=state.location,ok=status==='inside';
  $('location').innerHTML=button('detect',icon(ok?'check':'pin')+t(ok?'refreshGPS':status==='checking'?'checking':'detect'),ok?'verified secondary':'secondary')+
@@ -152,29 +194,7 @@ function locationUI(){
    if(window.isSecureContext===false)return result('secure');
    if(!navigator.geolocation)return result('unavailable');
    clearTimeout(gpsTimer);
-   gpsTimer=setTimeout(()=>{if(seq===gps)result('timeout')},17000);
-   // One fresh retry if the first fix is imprecise or times out.
-   function locate(retry){
-     const finish=key=>{
-       if(seq!==gps)return;
-       if(retry && ['weak','timeout','unavailable'].includes(key)){
-         state.location='checking';
-         setTimeout(()=>{if(seq===gps)locate(false)},750);
-         return;
-       }
-       result(key);
-     };
-     try{
-       navigator.geolocation.getCurrentPosition(({coords:c,timestamp})=>{
-         if(seq!==gps)return;
-         coords={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,at:timestamp||Date.now()};
-         if(Math.abs(Date.now()-coords.at)>60000)return finish('weak');
-         finish(api.classify(api.distance(c.latitude,c.longitude),c.accuracy));
-       },e=>finish(({1:'denied',2:'unavailable',3:'timeout'})[e.code]||'unavailable'),
-       {enableHighAccuracy:true,timeout:retry?5500:9000,maximumAge:0});
-     }catch(e){finish(e.name==='SecurityError'?'denied':'unavailable')}
-   }
-   locate(true);
+   readFix(seq,result);
  });
  $('address').innerHTML='';
  if(!ok)return;
@@ -192,7 +212,7 @@ function totals(){
  return {sub:price.calculateProductSubtotal(id,g,m),fee:price.getDeliveryCharge(g),total:price.calculateOrderTotal(id,g,m)};
 }
 function notice(ref=''){
- const target='./index.html#help'+(ref&&/^HA-[A-F0-9]{20}$/.test(ref)?'/'+ref:'')
+ const target='./index.html#help';
  return `<aside class="codeNote"><span class="safeMark" aria-hidden="true"><svg viewBox="0 0 32 36"><path fill="#0b563d" d="M16 2 30 7v10q0 11-14 18Q2 28 2 17V7Z"/><path fill="#229862" d="M16 0 30 5v10q0 11-14 18Q2 26 2 15V5Z"/><path fill="#15794b" d="M16 0 30 5v10q0 11-14 18Z"/><path fill="none" stroke="white" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="m9 16 5 5 9-10"/></svg></span><strong>${t('help.keep')}</strong><span class="ruleCopy">${t('help.short')}</span><a href="${target}" target="_blank" rel="noopener noreferrer">${t('help.nav')}<svg aria-hidden="true" class="haArrow" viewBox="0 0 20 20"><path d="M3 10H17M11 4L17 10L11 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></aside>`;
 }
 function bill(){
@@ -202,8 +222,8 @@ function bill(){
 let upiAvailable=false,checkingGateway=false;
 function refreshPayments(){
  if(localTest()){upiAvailable=false;return}if(checkingGateway)return;
- checkingGateway=true;
- CODOrders.call({action:'capabilities'}).then(r=>{upiAvailable=r.upi===true}).catch(()=>{upiAvailable=false}).finally(()=>{
+ checkingGateway=true;const sent=Date.now();
+ CODOrders.call({action:'capabilities'}).then(r=>{if(Number.isFinite(r.serverTime))clockOffset=r.serverTime-Math.round((sent+Date.now())/2);upiAvailable=r.upi===true}).catch(()=>{upiAvailable=false}).finally(()=>{
   checkingGateway=false;
   if(mode==='method'&&panel.open&&!locked)payment()
  });
@@ -223,37 +243,38 @@ function update(){
  $('summary').innerHTML=(totals().fee?button('upgrade',t(g===1000?'same':'more')+' · '+kg(g+500)+icon('arrow'),'upgrade'):'<small class="good">'+t('saved')+'</small>')+
  bill()+notice()+button('order',t('hero.cta')+' · '+money(totals().total)+icon('arrow'));
  bind('upgrade',()=>document.querySelector('input[value="'+(g+500)+'"][name=grams]').click());
- bind('order',()=>{if(!valid())return expired();if(ready())payment()});
+ bind('order',()=>{if(!valid())return expired();if(ready()||!coords)payment()});
 }
 function payment(){
- if(!coords||Math.abs(Date.now()-coords.at)>540000){close();state.location='';state.agree=false;move(0);$('detect').click();return}
+ if(!coords||Math.abs(Date.now()-coords.at)>480000)return refreshFix();
  mode='method';progress(2);if(localTest())upiAvailable=false;
  if(!upiAvailable)state.method='cod';
  const options=['cod','online'].map(m=>'<label><input type="radio" name="method" value="'+m+'" '+(state.method===m?'checked':'')+(m==='online'&&!upiAvailable?' disabled':'')+'>'+icon(m==='online'?'bolt':'rupee')+t(m)+(m==='online'&&!upiAvailable?' ('+(checkingGateway?'…':t('upiOff'))+')':'')+'</label>').join('');
  show((localTest()?'<strong>Local test · No real order</strong>':'')+'<div class="methods">'+options+'</div>'+bill()+notice()+button('go',t(state.method==='cod'?'codGo':'payUPI')+' · '+money(totals().total)), 'HelloAloo · '+t('complete'));
  panel.querySelectorAll('[name=method]').forEach(r=>r.onchange=()=>{if(r.value==='online'&&!upiAvailable)return;state.method=r.value;payment();panel.querySelector(':checked')?.focus()});
- bind('go',()=>state.method==='cod'?confirmOrder():beginUPI());
+ bind('go',()=>!coords||Math.abs(Date.now()-coords.at)>480000?refreshFix():state.method==='cod'?confirmOrder():beginUPI());
 }
 async function beginUPI(){
  if(!valid())return expired();if(locked||!ready()||!coords)return;
  show(packing(),t('payUPI'),true);
  try{
-  const a=await CODOrders.call({action:'startUPI',token:session.token,phone:'+91'+state.phone,product:id,method:'online',name:state.name,address:state.address,grams:state.grams,confirmed:state.agree,coords,total:totals().total});
+  const a=await CODOrders.call({action:'startUPI',token:session.token,phone:'+91'+state.phone,product:id,method:'online',name:state.name,address:state.address,grams:state.grams,confirmed:state.agree,coords:{...coords,at:coords.at+clockOffset},total:totals().total});
   if(!/^fg_[A-Za-z0-9_-]+$/.test(a.gatewayId)||a.checkout!=='https://famgateway.in/pay.php?order_id='+a.gatewayId||a.total!==totals().total)throw Error();
   activePayment={ref:a.ref,url:a.checkout,grams:state.grams,until:Date.now()+300000};
   try{sessionStorage.setItem(payKey,JSON.stringify(activePayment))}catch{}
   paymentWindow();
  }catch(e){
-  if(e.code==='closed'){show('<p>11:00 AM – 6:00 PM IST</p>'+button('home',t('home')),'Ordering closed');bind('home',home);return}
+  if(e.code==='stale-gps'){refreshPayments();return refreshFix()}
+       if(e.code==='closed'){show('<p>11:00 AM – 9:00 PM IST</p>'+button('home',t('home')),'Ordering closed');bind('home',home);return}
   const reason=e.code==='disabled'?'upiOff':e.code==='amount'?'exactOnly':apiError(e);
   show('<p>'+t(reason)+'</p>'+button('recover',t('retry'))+contact(),t('notConfirmed'));
-  bind('recover',()=>{close();state.method='cod';payment()});
+  bind('recover',()=>{close();if(reason==='weak')return refreshFix();state.method='cod';payment()});
  }
 }
 function paymentWindow(){
  const a=activePayment;
  state.grams=a.grams;state.method='online';mode='waiting';progress(2);
- show('<p>'+a.ref+' · '+money(totals().total)+'</p><p>'+t('payNote')+'</p>'+notice()+'<a id="payLink" class="primary" target="_blank" rel="noopener noreferrer">'+t('openPay')+'</a>'+button('recheck',t('checkPay'),'secondary')+'<p id="verifyMsg" role="status"></p>'+button('exitUPI',t('home'),'text')+contact(),t('online'),true);
+ show('<p>#'+a.ref.slice(-6)+' · '+money(totals().total)+'</p><p>'+t('payNote')+'</p>'+notice()+'<a id="payLink" class="primary" target="_blank" rel="noopener noreferrer">'+t('openPay')+'</a>'+button('recheck',t('checkPay'),'secondary')+'<p id="verifyMsg" role="status"></p>'+button('exitUPI',t('home'),'text')+contact(),t('online'),true);
  $('payLink').href=a.url;
  bind('recheck',checkPayment);
  bind('exitUPI',()=>{if(window.confirm(t('exitUPI'))){clearTimeout(pollTimer);home()}});
@@ -303,14 +324,15 @@ function confirmOrder(){
    if(!valid()){locked=false;return expired()}
      try{
        const result=localTest()?{...totals(),test:true,ref:'TEST-'+Date.now(),at:Date.now(),id,method:'cod',grams:state.grams,code:'0000'}:await CODOrders.submit({token:session.token,phone:'+91'+state.phone,product:id,method:'cod',name:state.name,address:state.address,
-         grams:state.grams,confirmed:state.agree,coords,total:totals().total},alertSeller);
+         grams:state.grams,confirmed:state.agree,coords:{...coords,at:coords.at+clockOffset},total:totals().total},alertSeller);
        receipt={...result,name:state.name.trim(),phone:masked(),date:new Date(result.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'};
        coords=null;
      }catch(e){
-       if(e.code==='closed'){show('<p>11:00 AM – 6:00 PM IST</p>'+button('home',t('home')),'Ordering closed');bind('home',home);return}
+       if(e.code==='stale-gps'){refreshPayments();return refreshFix()}
+       if(e.code==='closed'){show('<p>11:00 AM – 9:00 PM IST</p>'+button('home',t('home')),'Ordering closed');bind('home',home);return}
        const problem=apiError(e);
        show('<p>'+t(problem)+'</p>'+button('recover',t(problem==='weak'?'detect':'retry'))+contact(),t('notConfirmed'));
-       bind('recover',()=>{close();if(problem==='weak'){state.location='';state.agree=false;move(0);$('detect').click()}else payment()});
+       bind('recover',()=>{close();if(problem==='weak'){refreshFix()}else payment()});
        return;
      }
    completeOrder();
@@ -323,7 +345,7 @@ function completeOrder(){
    reveal();
 }
 function ticket(){
- return '<div role="status" id="mailState">'+(mailIssue?t('mailIssue'):'')+'</div><p>'+receipt.ref+'</p><strong class="good">'+t(receipt.method==='online'?'paid':'due')+' · '+money(receipt.total)+'</strong><p>'+t('hero.d1')+'</p><p>'+t('code')+'</p><div class="pin">'+[...receipt.code].map((n,i)=>'<b style="--n:'+i+'">'+n+'</b>').join('')+'</div><small>'+t('guard')+'</small>'+notice(receipt.ref)+button('download',icon('download')+t('download'))+button('preview',t('preview'),'text');
+ return '<div role="status" id="mailState">'+(mailIssue?t('mailIssue'):'')+'</div><p>#'+receipt.ref.slice(-6)+'</p><strong class="good">'+t(receipt.method==='online'?'paid':'due')+' · '+money(receipt.total)+'</strong><p>'+t('hero.d1')+'</p><p>'+t('code')+'</p><div class="pin">'+[...receipt.code].map((n,i)=>'<b style="--n:'+i+'">'+n+'</b>').join('')+'</div><small>'+t('guard')+'</small>'+notice(receipt.ref)+button('download',icon('download')+t('download'))+button('preview',t('preview'),'text');
 }
 function ticketLinks(){
  bind('download',async()=>{

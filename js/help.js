@@ -8,7 +8,7 @@
  'help.lookup':['Check Downloads for your HelloAloo receipt. Share your code only at handover.','Downloads mein HelloAloo receipt dekho. Code delivery par hi batao.','डाउनलोड में HelloAloo की रसीद देखें। कोड डिलीवरी पर ही बताएं।','ડાઉનલોડમાં HelloAlooની રસીદ તપાસો. કોડ ડિલિવરી વખતે જ આપો.'],
  'help.proof':['Tell the owner your name, phone, delivery address and order, or show proof in person. Never share an OTP or UPI PIN.','Owner ko naam, phone, address aur order batao ya saamne proof dikhao. OTP ya UPI PIN mat dena.','मालिक को नाम, फ़ोन, पता और ऑर्डर बताएं या सामने प्रमाण दिखाएं। OTP या UPI PIN न दें।','માલિકને નામ, ફોન, સરનામું અને ઓર્ડર જણાવો અથવા રૂબરૂ પુરાવો બતાવો. OTP કે UPI PIN આપશો નહીં.'],
  'help.extra':['The ₹5 fee applies only if you cannot show the code. Any COD balance is separate.','Code na ho tabhi ₹5 extra lagenge. COD alag hai.','कोड न होने पर ही ₹5 अतिरिक्त लगेंगे। COD अलग है।','કોડ ન હોય તો જ ₹5 વધારાના લાગશે. COD અલગ છે.'],
- 'help.form':['Enter the full order ID or open the owner’s link to check approval. Wait for payment confirmation before handover.','Order ID daalo ya owner ka link kholo. Payment confirm hone tak wait karo.','पूरा ऑर्डर ID डालें या मालिक का लिंक खोलें। भुगतान की पुष्टि होने दें।','પૂરો ઓર્ડર ID લખો અથવા માલિકની લિંક ખોલો. ચુકવણીની પુષ્ટિની રાહ જુઓ.'],
+ 'help.form':['Enter the 20 characters after HA- or open the owner’s link. Use the same browser until you receive the new code.','Order ID daalo ya owner ka link kholo. Payment confirm hone tak wait karo.','पूरा ऑर्डर ID डालें या मालिक का लिंक खोलें। भुगतान की पुष्टि होने दें।','પૂરો ઓર્ડર ID લખો અથવા માલિકની લિંક ખોલો. ચુકવણીની પુષ્ટિની રાહ જુઓ.'],
  'help.nav':['Help','Help','मदद','મદદ'],
  'help.title':['Lost your delivery code?','Delivery code kho gaya?','डिलीवरी कोड खो गया?','ડિલિવરી કોડ ખોવાઈ ગયો?'],
  'help.save':['Save your 4-digit code. Share it only at delivery.','4-digit code save karo. Sirf delivery par batao.','4 अंकों का कोड संभालें। डिलीवरी पर ही बताएं।','4 અંકનો કોડ સાચવો. ડિલિવરી વખતે જ આપો.'],
@@ -18,7 +18,7 @@
  'help.step':['After owner approval, enter the full order ID or use the link the owner gives you. ₹5 is separate from any COD balance. Wait for confirmation before handover.','Approval ke baad poori order ID daalo ya owner ka link kholo. ₹5 COD se alag hain. Confirmation ka wait karo.','मंज़ूरी के बाद पूरा ऑर्डर ID डालें या मालिक का लिंक खोलें। ₹5 COD से अलग हैं। भुगतान की पुष्टि होने दें।','મંજૂરી પછી પૂરો ઓર્ડર ID લખો અથવા માલિકની લિંક ખોલો. ₹5 CODથી અલગ છે. ચુકવણીની પુષ્ટિની રાહ જુઓ.'],
  'help.check':['Check approval','Approval check karo','मंज़ूरी जांचें','મંજૂરી તપાસો'],
  'help.pay':['Pay ₹5 to receive order','Order lene ke liye ₹5 pay karo','ऑर्डर लेने के लिए ₹5 दें','ઓર્ડર મેળવવા ₹5 ચૂકવો'],
- 'help.wait':['No payment available. Ask the owner to verify your order.','Payment available nahi hai. Owner se order verify karao.','भुगतान उपलब्ध नहीं। मालिक से पुष्टि कराएं।','ચુકવણી ઉપલબ્ધ નથી. માલિક પાસે ચકાસણી કરાવો.'],
+ 'help.wait':['Approval not granted. Ask the owner to verify your order.','Payment available nahi hai. Owner se order verify karao.','भुगतान उपलब्ध नहीं। मालिक से पुष्टि कराएं।','ચુકવણી ઉપલબ્ધ નથી. માલિક પાસે ચકાસણી કરાવો.'],
  'help.paid':['₹5 confirmed. Show this to your delivery partner.','₹5 mil gaye. Partner ko dikhao.','₹5 मिल गए। डिलीवरी साथी को दिखाएं।','₹5 મળ્યા. ડિલિવરી સાથીને બતાવો.'],
  'help.retry':['Check payment','Payment check karo','भुगतान जांचें','ચુકવણી તપાસો'],
  'help.fail':['Unable to confirm. Check again before paying.','Confirm nahi hua. Dobara pay karne se pehle check karo.','पुष्टि नहीं हुई। दोबारा भुगतान से पहले जांचें।','પુષ્ટિ થઈ નથી. ફરી ચૂકવતાં પહેલાં તપાસો.']
@@ -27,32 +27,54 @@
  if(document.body.dataset.product)return
  const el=id=>document.getElementById(id),form=el('findFee'),field=el('feeRef'),status=el('feeStatus'),pay=el('feePay'),host=el('hostedPay'),check=el('feeCheck')
  let seq=0,waiting=false
- const reset=()=>{seq++;waiting=false;pay.hidden=host.hidden=true;status.textContent='';check.disabled=false;check.dataset.i18n='help.check';check.textContent=HelloAloo.t('help.check')}
- field.oninput=reset
+ let poll,started=0
+ const result=document.createElement('div')
+ result.className='feeResult'
+ form.append(result)
+ function showReceipt(r,ref){
+  if(!r||!/^\d{4}$/.test(r.code)){status.textContent='Payment received. Open the original browser to see your code.';return}
+  const t=HelloAloo.t
+  const data={...r,ref,test:false,recovered:true,name:'—',phone:'—',updated:new Date(r.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'}
+  status.textContent='Missing Code · #'+ref.slice(-6)+' · ₹5 '+t('paid')
+  result.innerHTML='<strong>'+t('code')+'</strong><div class="newPin">'+[...r.code].map(n=>'<b>'+n+'</b>').join('')+'</div><small>'+t('guard')+'</small><button type="button">'+t('preview')+'</button><button type="button">'+t('download')+'</button>'
+  const [view,save]=result.querySelectorAll('button')
+  view.onclick=async()=>{const canvas=await demoReceipt(data,t,false);if(view.isConnected){result.querySelector('canvas')?.remove();result.append(canvas);canvas.scrollIntoView({block:'nearest'})}}
+  save.onclick=()=>demoReceipt(data,t,true).catch(()=>view.click())
+ }
+ const reset=()=>{clearTimeout(poll);started=0;result.replaceChildren();check.hidden=false;seq++;waiting=false;pay.hidden=host.hidden=true;status.textContent='';check.disabled=false;check.dataset.i18n='help.check';check.textContent=HelloAloo.t('help.check')}
+ field.oninput=()=>{field.value=field.value.trim().toUpperCase().replace(/^HA-/,'');reset()}
  async function update(){
-  const ref=field.value.trim().toUpperCase(),n=++seq,t=HelloAloo.t
+  clearTimeout(poll)
+  const ref='HA-'+field.value.trim().toUpperCase().replace(/^HA-/,''),n=++seq,t=HelloAloo.t
   pay.hidden=host.hidden=true
   if(!/^HA-[A-F0-9]{20}$/.test(ref)){status.textContent=t('help.wait');return}
-  check.disabled=true;status.textContent='…'
+  check.hidden=false;check.disabled=true;status.textContent='…'
   try{
-   const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,check:true}),signal:AbortSignal.timeout(20000),credentials:'omit'})
+   const key='ha.fee.'+ref
+   let client=localStorage.getItem(key)
+   if(!client){client=Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,'0')).join('');localStorage.setItem(key,client)}
+   const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,client,check:true}),signal:AbortSignal.timeout(20000),credentials:'omit'})
    const r=await res.json()
    if(n!==seq)return
-   if(!r.ok||r.expired){status.textContent=t('help.wait');waiting=false;return}
-   if(r.paid){status.textContent=t('help.paid');waiting=false;return}
+   if(r.disabled||r.code==='other-device'||r.expired){status.textContent=r.disabled?'UPI is unavailable. Contact the owner.':r.expired?'Payment expired. Check approval again.':'Continue in the browser that started recovery.';waiting=false;return}
+   if(!r.ok){status.textContent=t('help.wait');waiting=false;return}
+   if(r.paid){check.hidden=true;waiting=false;showReceipt(r.receipt,ref);return}
    if(!/^https:\/\/famgateway\.in\/pay\.php\?order_id=fg_[a-zA-Z0-9_-]+$/.test(r.checkout))throw Error()
    const url=new URL(r.intent||r.checkout),q=url.searchParams
    const direct=url.protocol==='upi:'&&url.hostname==='pay'&&q.getAll('am').length===1&&/^5(\.0{1,2})?$/.test(q.get('am'))&&q.get('cu')==='INR'&&q.get('pa')
    pay.href=direct?r.intent:r.checkout;pay.hidden=false
    host.href=r.checkout;host.hidden=!direct
    waiting=true;status.textContent='FamGateway · ₹5 · #'+ref.slice(-6)
+   if(!started)started=Date.now()
+   check.hidden=Date.now()-started<180000
+   if(check.hidden)poll=setTimeout(()=>{if(!document.hidden&&n===seq)update()},12000)
    check.dataset.i18n='help.retry';check.textContent=t('help.retry')
   }catch{if(n===seq)status.textContent=t('help.fail')}finally{if(n===seq)check.disabled=false}
  }
  form.onsubmit=e=>{e.preventDefault();update()}
  function load(){
   const m=location.hash.match(/^#help\/(HA-[A-F0-9]{20})$/)
-  if(m){field.value=m[1];reset();el('help').scrollIntoView();update()}
+  if(m){field.value=m[1].slice(3);reset();el('help').scrollIntoView();update()}
  }
  window.addEventListener('load',load)
  window.addEventListener('hashchange',load)
