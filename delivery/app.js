@@ -25,26 +25,25 @@ function hint(t){if(sheet.open&&$('hint'))$('hint').textContent=t;else toast(t)}
 function login(t=''){
  app.innerHTML=`<div class="login"><article class="panel stack">${brand}${art}<h1>${invite?'Join the team':'Welcome back'}</h1><p>${invite?'Use the Google account that received your invitation.':'Sign in to manage HelloAloo deliveries in Shahpur.'}</p><button data-act="login" class="primary" ${api?'':'disabled'}>${api?'Continue with Google':'Connecting…'}</button><small>Owners and invited delivery partners only</small><p role="alert" class="error">${esc(t)}</p></article></div>`
 }
-let cursor=null,waiting=null,alarmTimer,gpsTimer,gpsSeq=0
-const audio=new Audio('./HelloAloo-Tone.mp3')
+let cursor=null,waiting=null,gpsTimer,gpsSeq=0
+const audio=new Audio('./HelloAloo-Tone.mp3?v=100')
 audio.preload='auto'
 const custom=()=>localStorage.haOrderAlert!=='system'
-function quiet(){clearTimeout(alarmTimer);audio.pause();audio.currentTime=0}
+function quiet(){audio.pause();audio.currentTime=0}
 const heard=new Map()
 async function ring(ref){
  if(!custom()||!S)return false
- if(ref&&Date.now()-(heard.get(ref)||0)<45000)return true
+ if(ref&&Date.now()-(heard.get(ref)||0)<61000)return true
  quiet()
  try{
   await audio.play()
   if(ref)heard.set(ref,Date.now())
-  alarmTimer=setTimeout(quiet,ref?4500:2300)
   return true
  }catch{toast('Tap Test sound in Settings to enable audio.');return false}
 }
 globalThis.addEventListener?.('storage',e=>{if(e.key==='haOrderAlert'){if(!custom())quiet();if(S&&page==='Settings')render()}})
 function alertOptions(){
- return '<section class="panel stack alertOptions"><h3>'+icon('bell')+' Order alert sound</h3><div class="pair">'+['HelloAloo Alert','Default sound'].map((name,i)=>'<button data-act="alertMode" data-id="'+i+'" aria-pressed="'+(custom()===(i===0))+'">'+name+'</button>').join('')+'</div><small>'+ (custom()?'Tap Test sound once on this device. Keep this dashboard open for the HelloAloo tone. If Chrome suspends it, your phone controls the sound.':'Your browser and phone control notification sound. Enable notifications on this device.')+'</small>'+(custom()?btn('preview','Test sound','bell')+'<details><summary>Use this sound on Android</summary><p>Download the tone. Long press a HelloAloo notification, open its notification settings and choose Sound. Select the downloaded MP3 if supported. This may affect other alerts on the same channel. To undo, select the default tone there.</p><a class="btn" href="./HelloAloo-Tone.mp3" download>Download HelloAloo tone</a></details>':'')+'</section>'
+ return '<section class="panel stack alertOptions"><h3>'+icon('bell')+' Order alert sound</h3><div class="pair">'+['HelloAloo Order Alert','Default sound'].map((name,i)=>'<button data-act="alertMode" data-id="'+i+'" aria-pressed="'+(custom()===(i===0))+'">'+name+'</button>').join('')+'</div><small>'+ (custom()?'The full alert lasts 60 seconds. Tap Test sound once on this device. Keep this dashboard open for the HelloAloo tone. If Chrome suspends it, your phone controls the sound.':'Your browser and phone control notification sound. Enable notifications on this device.')+'</small>'+(custom()?'<div class="pair">'+btn('preview','Test sound','bell')+btn('stopTone','Stop sound')+'</div>'+'<details><summary>Use this sound on Android</summary><p>Download the tone. Long press a HelloAloo notification, open its notification settings and choose Sound. Select the downloaded MP3 if supported. This may affect other alerts on the same channel. To undo, select the default tone there.</p><a class="btn" href="./HelloAloo-Tone.mp3?v=100" download>Download HelloAloo tone</a></details>':'')+'</section>'
 }
 function partnerInfo(o){
  const person=S.team?.find(p=>p.uid===o.assignedPartnerUid)||S.ownerDuty?.find(p=>p.uid===o.assignedPartnerUid)
@@ -320,7 +319,8 @@ document.addEventListener('click',async e=>{
   return
  }
  if(k==='more')return send('history',{cursor})
- if(k==='alertMode'){quiet();localStorage.haOrderAlert=id==='1'?'system':'official';if(custom())ring();render();return}
+ if(k==='alertMode'){quiet();localStorage.haOrderAlert=id==='1'?'system':'official';render();return}
+ if(k==='stopTone')return quiet()
  if(k==='preview')return ring()
  if(k==='partnerDuty'&&S.owner){
   const p=S.team.find(p=>p.id===id)
