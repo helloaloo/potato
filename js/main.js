@@ -391,6 +391,16 @@
     $('#sheet-prod').src = item.image;
     openOverlay($('#sheet'), trigger);
   }
+  // Warm the status request during product browsing without changing the ordering gate.
+  function warmHours(){
+    if(window.DemoStore?.inHours&&!DemoStore.local&&!document.hidden&&(!shopMode||shopMode.expires<=Date.now()))readMode().catch(()=>{});
+  }
+  window.addEventListener('pageshow',e=>{if(e.persisted)warmHours()});
+  document.addEventListener('visibilitychange',warmHours);
+  $$('[data-action="order"]').forEach(b=>{
+    b.addEventListener('pointerenter',warmHours);
+    b.addEventListener('focus',warmHours);
+  });
   window.startCheckout = startCheckout;
   $$('[data-action="order"]').forEach((b) => b.addEventListener('click', (e) => startCheckout(e.currentTarget.dataset.product, e.currentTarget)));
   $('[data-action="sheet-contact"]').addEventListener('click', () => {

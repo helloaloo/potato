@@ -1,6 +1,6 @@
 (()=>{
  const rows={
- 'help.success':['Verification successful','Verification successful','पुष्टि सफल हुई','ચકાસણી સફળ થઈ'],
+ 'help.success':['Owner approved · ₹5 unpaid','Owner approval mila · ₹5 baaki','मंज़ूरी मिली · ₹5 बाकी','મંજૂરી મળી · ₹5 બાકી'],
  'help.pending':['Checking ₹5 payment…','₹5 payment check ho raha hai…','₹5 का भुगतान जाँच रहे हैं…','₹5 ની ચુકવણી તપાસી રહ્યા છીએ…'],
  'help.keep':['Keep your 4-digit code','4-digit code sambhal ke rakho','4 अंकों का कोड संभालें','4 અંકનો કોડ સાચવો'],
  'help.short':['Share only at delivery. Lost it? Verify your details or proof and pay ₹5 extra. No verification, no handover.','Delivery par hi batao. Code kho gaya? Details ya proof verify karao aur ₹5 extra do. Bina verification delivery nahi hogi.','डिलीवरी पर ही बताएं। कोड खो गया? जानकारी या प्रमाण की पुष्टि कराकर ₹5 अतिरिक्त दें। बिना पुष्टि डिलीवरी नहीं होगी।','ડિલિવરી વખતે જ આપો. કોડ ખોવાયો? વિગતો કે પુરાવાની ચકાસણી કરાવી ₹5 વધારાના આપો. ચકાસણી વિના ડિલિવરી નહીં મળે.'],
@@ -43,7 +43,7 @@
   view.onclick=async()=>{const canvas=await demoReceipt(data,t,false);if(view.isConnected){result.querySelector('canvas')?.remove();result.append(canvas);canvas.scrollIntoView({block:'nearest'})}}
   save.onclick=()=>demoReceipt(data,t,true).catch(()=>view.click())
  }
- const reset=()=>{clearTimeout(poll);clearTimeout(deadlineTimer);started=0;result.replaceChildren();check.hidden=false;seq++;waiting=false;pay.hidden=host.hidden=true;status.textContent='';check.disabled=false;check.dataset.i18n='help.check';check.textContent=HelloAloo.t('help.check')}
+ const reset=()=>{delete status.dataset.state;clearTimeout(poll);clearTimeout(deadlineTimer);started=0;result.replaceChildren();check.hidden=false;seq++;waiting=false;pay.hidden=host.hidden=true;status.textContent='';check.disabled=false;check.dataset.i18n='help.check';check.textContent=HelloAloo.t('help.check')}
  field.oninput=()=>{field.value=field.value.trim().toUpperCase().replace(/^HA-/,'');reset()}
  const normalize=()=>field.value.trim().toUpperCase().replace(/^HA-/,'')
  let approved='',guardPay
@@ -63,6 +63,7 @@
   clearTimeout(poll);clearTimeout(deadlineTimer)
   const sent=Date.now()
   const ref='HA-'+normalize(),n=++seq,t=HelloAloo.t
+  delete status.dataset.state
   approved=''
   pay.hidden=host.hidden=true
   pay.removeAttribute('href')
@@ -118,7 +119,8 @@
     ?r.intent.replace(/([?&]pa=[a-z0-9._-]+)%40([a-z0-9.-]+)(?=&|$)/i,'$1@$2'):r.intent
    pay.href=direct?intent:r.checkout;pay.hidden=false
    host.href=r.checkout;host.hidden=!direct
-   status.textContent=success+' · FamGateway · Valid until '+new Date(deadline).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST. If debited, check payment instead of paying again.'
+   status.dataset.state='pending'
+   status.textContent='₹5 payment not confirmed · #'+ref.slice(-6)+' · Valid until '+new Date(deadline).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST. If your UPI app shows a failure, check payment first. If debited, do not pay again.'
    check.dataset.i18n='help.retry';check.textContent=t('help.retry')
    schedule(n)
    if(phase==='start'){
