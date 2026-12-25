@@ -142,7 +142,7 @@ function recoverySection(o){
  if(!S.orders.some(x=>x.ref===o.ref))return ''
  let content=''
  if(o.codeFeePaid)content='<strong>Code Update · ₹5 paid</strong><small>Use the new four-digit code. Collect any outstanding COD separately.</small>'
- else if(o.feeApprovedAt)content='<strong>Missing Code</strong><p>Wait for a verified ₹5 payment and the new PIN before handover.</p>'+(S.owner?(S.feeEnabled?btn('copyRecovery','Copy customer help link')+btn('checkFee','Check payment','refresh'):'<small>UPI is off. Payment is unavailable.</small>'):'')
+ else if(o.feeApprovedAt)content='<strong>Missing Code</strong><p>Wait for a verified ₹5 payment and the new PIN before handover.</p>'+(S.owner?(S.feeEnabled?'<small>Share this ID only with the verified customer</small><b style="overflow-wrap:anywhere">'+esc(o.ref)+'</b>'+btn('copyFeeId','Copy order ID')+btn('copyRecovery','Copy customer help link')+btn('checkFee','Check payment','refresh'):'<small>UPI is off. Payment is unavailable.</small>'):'')
  else content=btn('approveFee','Missing Code','check','primary')
  return '<section class="panel stack feeBox"><h3>Missing delivery code</h3>'+content+(S.owner&&o.feeApprovedAt?'<small>Verified by '+esc(o.feeApprovedBy)+' · '+esc(o.feeBasis)+' · '+date(o.feeApprovedAt)+(o.feeUtr?' · UTR '+esc(o.feeUtr):'')+'</small>':'')+'</section>'
 }
@@ -209,7 +209,7 @@ function openOrder(id){
  if(stage==='OFFERED')actions=btn('accept','Accept delivery','check','primary')+btn('decline','Decline','','danger')
  if(stage==='ACCEPTED')actions=btn('pickup','Mark as picked up','Orders','primary')
  if(stage==='PICKED_UP')actions='<small>While delivering, your current location will be shared with the owners. Keep this screen open for updates.</small>'+btn('start','Start delivery','pin','primary')
- if(stage==='ON_ROUTE')actions=`<p id="gpsSheet">${esc(gpsText)}</p><form id="verify" class="stack">${cod?'<label class="row"><input type="checkbox" name="cash" required> Cash collected · ₹'+o.total+'</label>':''}${o.status==='Missing Code'?'<strong>Awaiting replacement code</strong>':'<label>Enter secret code<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" placeholder="0000"></label><button class="primary">Verify &amp; complete delivery</button>'}</form>`
+ if(stage==='ON_ROUTE')actions=`<p id="gpsSheet">${esc(gpsText)}</p><form id="verify" class="stack">${cod?'<label class="row"><input type="checkbox" name="cash" required> Cash collected · ₹'+o.total+'</label>':''}${o.status==='Missing Code'?'<strong>Awaiting replacement code</strong>':'<label>'+(o.codeFeePaid?'Enter new delivery code':'Enter secret code')+'<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" placeholder="0000"></label><button class="primary">Verify &amp; complete delivery</button>'}</form>`
  }
  modal('Order #'+esc(id.slice(-6)),`<div class="spread">${pill(o)}<small>${date(o.at)}</small></div><div class="row"><img width="70" src="${pic(o)}" alt=""><div><h3>${esc(o.product)} · ${o.grams/1000} kg</h3><p>₹${o.sub} + ₹${o.fee} delivery</p></div></div><div class="panel"><b>${cod?(o.paymentStatus==='PAID'?'Cash collected':'Collect cash'):'UPI paid'} · ₹${o.total}</b></div>
  ${o.name?`<h3>${esc(o.name)}</h3><p>${esc(o.address)}</p><div class="row wrap"><a class="btn" href="tel:${esc(o.phone)}">${icon('phone')}${esc(o.phone)}</a>${o.address||o.coords?map(o.address?{address:o.address}:o.coords):''}${o.address&&o.coords?map(o.coords).replace('Open Maps','GPS pin'):''}</div>`:''}
@@ -296,6 +296,11 @@ document.addEventListener('click',async e=>{
   document.body.append(box)
   box.onclose=()=>{const basis=box.querySelector('select').value;box.remove();if(box.returnValue==='yes'&&basis&&selected===ref)send(k,{ref,basis})}
   box.showModal()
+  return
+ }
+ if(k==='copyFeeId'&&S.owner){
+  const ref=selected
+  try{await navigator.clipboard.writeText(ref);hint('Order ID copied')}catch{hint(ref)}
   return
  }
  if(k==='copyRecovery'){
