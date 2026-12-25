@@ -1,4 +1,5 @@
 self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()))
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
 self.addEventListener('push',e=>{
  const d=e.data?.json()?.data
  if(!d||!/^HA-[A-F0-9]{20}$/.test(d.tag))return
@@ -7,7 +8,7 @@ self.addEventListener('push',e=>{
 self.addEventListener('notificationclick',e=>{
  e.notification.close()
  const url=self.registration.scope+'#order='+e.notification.data
- e.waitUntil(clients.matchAll({type:'window'}).then(async list=>{
+ e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(async list=>{
  const tab=list.find(w=>w.url.startsWith(self.registration.scope))
  if(!tab)return clients.openWindow(url)
  await tab.focus();tab.postMessage({order:e.notification.data})

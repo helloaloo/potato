@@ -61,24 +61,36 @@ async function boot(){
  api=a;auth=a.initializeAuth(core.initializeApp(HelloFirebase),{persistence:[a.indexedDBLocalPersistence,a.browserLocalPersistence,a.browserSessionPersistence],popupRedirectResolver:a.browserPopupRedirectResolver})
  a.onAuthStateChanged(auth,async u=>{
  account=u
- if(!u){quiet();historyRows=[];page='Home';S=null;sheet.close();stopGps();login();return}
+ if(!u){localDevice='';quiet();historyRows=[];page='Home';S=null;sheet.close();stopGps();login();return}
  await send(invite?'join':'sync',invite?{invite}:{})
  })
  }catch{login('Google sign-in could not load. Check your internet and reload.')}
 }
+let backgroundRead,refreshQueued=false,retryAt=0,failures=0
+function refreshSoon(){
+ if(!S||!account)return
+ if(busy){refreshQueued=true;return}
+ send('sync',{},true)
+}
 async function send(op,data={},silent=false){
  if(!account)return false
  if(busy&&silent&&op!=='gps')return false
- if(busy&&waiting&&op!=='sync'){const active=account;await waiting;if(account!==active||busy)return false;return send(op,data,silent)}
- if(busy)return false
+ if(busy&&waiting&&!silent)backgroundRead?.abort()
+ if(busy&&waiting&&(!silent||op==='gps')){const active=account;await waiting;if(account!==active||busy)return false;return send(op,data,silent)}
+ if(busy){if(!silent)toast('Saving your previous change. Please wait.');return false}
  let release
- if(silent)waiting=new Promise(resolve=>release=resolve)
+ if(silent||op==='history')waiting=new Promise(resolve=>release=resolve)
  busy=true
  const current=account
- if(!silent){document.body.setAttribute('aria-busy','true');document.querySelectorAll('button').forEach(b=>b.disabled=true)}
+ const cancel=(silent&&op==='sync'||op==='history')?new AbortController():null
+ backgroundRead=cancel
+ if(!silent&&op!=='history'){document.body.setAttribute('aria-busy','true');document.querySelectorAll('button[data-act]:not(:disabled)').forEach(b=>{if(!['Home','Orders','Partners','Settings','History','order','close','stopTone'].includes(b.dataset.act)){b.dataset.pending='1';b.disabled=true}})}
  try{
  const token=await current.getIdToken()
- const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',credentials:'omit',signal:AbortSignal.timeout(silent?9500:30000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delivery',auth:token,op,...data})})
+ if(cancel?.signal.aborted)return false
+ const timeout=AbortSignal.timeout(silent?14000:30000)
+ if(cancel)timeout.addEventListener('abort',()=>cancel.abort('timeout'),{once:true})
+ const res=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',credentials:'omit',signal:cancel?.signal||timeout,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'delivery',auth:token,op,...data})})
  const r=await res.json()
  if(current!==account)return false
  if(!r.ok)throw Error(r.code)
@@ -91,7 +103,9 @@ async function send(op,data={},silent=false){
   S.ordering=r.ordering;delta=r.now-Date.now();render();toast(r.ordering.open?'Ordering enabled':'Ordering closed');return true
  }
  if(op==='join'||op==='acceptInvite'){invite=null;history.replaceState(null,'',location.pathname)}
+ failures=0;retryAt=0
  const prev=S;S=r;syncAt=Date.now();delta=r.now-syncAt
+ if(!r.owner&&(!prev||prev.deviceHash!==r.deviceHash))setTimeout(checkDevice,0)
  if(prev&&document.hasFocus())for(const t of r.orders)if(!prev.orders.some(x=>x.ref===t.ref))ring(t.ref)
  if(op==='history'){cursor=r.cursor;historyRows=data.cursor?[...historyRows,...r.history.filter(t=>!historyRows.some(x=>x.ref===t.ref))]:r.history}
  else if(op==='deleteOrder')historyRows=historyRows.filter(t=>t.ref!==data.ref)
@@ -99,7 +113,7 @@ async function send(op,data={},silent=false){
  if(op!=='history'&&prev)historyRows=historyRows.filter(t=>!prev.orders.some(o=>o.ref===t.ref)||r.orders.some(o=>o.ref===t.ref))
  historyRows=historyRows.map(t=>r.orders.find(o=>o.ref===t.ref)||t)
  track()
- if(!silent||!prev||JSON.stringify([prev.orders,prev.team,page==='Partners'&&prev.gps,prev.active,prev.ownerDuty,prev.ordering])!==JSON.stringify([r.orders,r.team,page==='Partners'&&r.gps,r.active,r.ownerDuty,r.ordering]))render()
+ if(!silent||!prev||JSON.stringify([prev.orders,prev.team,page==='Partners'&&prev.gps,prev.active,prev.ownerDuty,prev.ordering,prev.paired,page==='Settings'&&prev.logs])!==JSON.stringify([r.orders,r.team,page==='Partners'&&r.gps,r.active,r.ownerDuty,r.ordering,r.paired,page==='Settings'&&r.logs]))render()
  if(pending){
  const id=pending;pending='';history.replaceState(null,'',location.pathname)
  if(S.owner&&!S.orders.some(o=>o.ref===id)&&op!=='history'){pending=id;page='History';setTimeout(()=>send('history'),50)}
@@ -115,6 +129,10 @@ async function send(op,data={},silent=false){
  }
  return true
  }catch(e){
+ if(current!==account||cancel?.signal.aborted&&cancel.signal.reason!=='timeout')return false
+ if(silent&&op==='sync'&&S&&!['disabled','denied','login'].includes(e.message)){
+  retryAt=Date.now()+Math.min(30000,2000*2**Math.min(4,failures++));clock();return false
+ }
  const msg=errors[e.message]||errors.service
  if(!S||['login','disabled'].includes(e.message)||(e.message==='denied'&&op==='sync')){
  historyRows=[];page='Home';
@@ -124,7 +142,8 @@ async function send(op,data={},silent=false){
  }else if(['locked','invalid'].includes(e.message))bad(e.message)
  else{hint(msg);if(['expired','conflict'].includes(e.message))setTimeout(()=>send('sync'),300)}
  return false
- }finally{busy=false;waiting=null;release?.();document.body.removeAttribute('aria-busy');document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ }finally{busy=false;waiting=null;release?.();document.body.removeAttribute('aria-busy');backgroundRead=null;document.querySelectorAll('button[data-pending]').forEach(b=>{delete b.dataset.pending;b.disabled=false})
+ if(refreshQueued){refreshQueued=false;setTimeout(refreshSoon,80)}}
 }
 const labels={OFFERED:'Offered',ACCEPTED:'Accepted',WAITING:'Waiting',PICKED_UP:'Picked up',ON_ROUTE:'On route',DELIVERED:'Delivered',CANCELLED:'Cancelled'}
 const pill=o=>`<span class="pill ${['OFFERED','WAITING'].includes(o.deliveryStatus)?'amber':''}">${labels[o.deliveryStatus]||esc(o.status)}${o.deliveryStatus==='OFFERED'?' <span data-until="'+o.expiresAt+'"></span>':''}</span>`
@@ -150,7 +169,7 @@ function home(){
  return `<div class="hero"><div><span class="eyebrow">Shahpur · Ahmedabad</span><h1>${S.owner?'Delivery overview':S.active?'Ready to deliver':'You’re inactive'}</h1><p>${S.owner?(l.filter(o=>!o.assignedPartnerUid).length+' waiting for a partner'):(S.active?'New offers expire in 60 seconds.':'New offers are paused.')}</p>${S.owner?'<div class="row wrap">'+duty()+btn('invite','Add partner','plus','sun')+'</div>':duty()}</div><img src="${asset}HelloAloo-Navbar.webp" alt="">${parcel}</div>
  ${S.owner?'<div class="duty-note"><b>My deliveries · '+l.filter(t=>t.assignedPartnerUid===S.uid).length+'</b><span>'+(S.active?'Random offers on · 60s to accept':'Random offers off · Owner alerts on')+'</span></div>':''}
  ${stats([['Orders',l.length,S.owner?'Open orders':'My orders'],['pin',n,'On route'],S.owner?['Partners',a,'Active team']:['cash','₹'+l.reduce((n,o)=>n+(o.method==='cod'?o.total:0),0),'COD due']])}
- ${!S.owner&&!S.paired?btn('device','Enable notifications','bell','primary'):''}
+ ${alertPanel()}
  ${S.owner?'<section class="panel stack feeBox"><h3>Missing code · ₹5</h3><small>'+(S.feeEnabled?'Open an active order to verify the recipient.':'FamGateway UPI is off. Payment requests are unavailable.')+'</small>'+rowsForFees(l)+'</section>':''}
  <div class="spread space"><h2>Live orders</h2>${btn('Orders','View all','next','plain')}</div><div class="stack">${rows(l.slice(0,6))}</div>`
 }
@@ -170,7 +189,7 @@ function hoursCard(){
 }
 function settings(){
  const lang='<label>Dashboard language<select id="lang">'+['English','Hinglish','हिन्दी','ગુજરાતી'].map((x,i)=>'<option value="'+i+'" '+(Number(localStorage.haDeliveryLang||0)===i?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
- return `<div class="stack"><h2>Settings</h2>${hoursCard()}${alertOptions()}<div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty()+'<a class="btn" href="../alerts/">Manage owner alerts</a>':duty()+btn('device','Connect this phone','bell')+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Feedback sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${installEvent?btn('install','Install HelloAloo'):''}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join('')+(S.logs.length?btn('clearActivity','Clear activity ('+S.logs.length+')','','danger',S.logs[0].id):'<p>No recent activity.</p>'):''}</div>`
+ return `<div class="stack"><h2>Settings</h2>${hoursCard()}${alertPanel()}${alertOptions()}<div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty()+'<a class="btn" href="../alerts/">Manage owner alerts</a>':duty()+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Feedback sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${installEvent?btn('install','Install HelloAloo'):''}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join('')+(S.logs.length?btn('clearActivity','Clear activity ('+S.logs.length+')','','danger',S.logs[0].id):'<p>No recent activity.</p>'):''}</div>`
 }
 function render(){
  if(!S)return
@@ -256,15 +275,38 @@ function track(){
  watch=navigator.geolocation.watchPosition(update,fail,opts)
  gpsTimer=setInterval(()=>{if(!document.hidden&&!busy&&Date.now()-lastGps>=15000)navigator.geolocation.getCurrentPosition(update,fail,opts)},18000)
 }
-async function device(){
+let localDevice='',checkingDevice=false
+const deviceKey=()=> 'ha.notification.'+S.uid
+function alertPanel(){
+ if(S.owner)return ''
+ const connected=S.paired&&localDevice===S.deviceHash&&!!localDevice&&globalThis.Notification?.permission==='granted'
+ return '<section class="panel stack"><h3>'+icon('bell')+' Order notifications</h3><b>'+(connected?'This phone is connected':S.paired?'Check this phone’s connection':'Connect this phone')+'</b><small>'+(S.active?'Active stays on when you close the app.':'Turn on Active to receive offers.')+' Allow notifications and stay signed in. Signing out pauses offers.</small>'+(!connected?btn('device','Enable notifications','bell','primary'):'')+'</section>'
+}
+async function checkDevice(){
+ if(!S||S.owner||!S.paired||globalThis.Notification?.permission!=='granted')return
+ await device(true)
+}
+async function device(renew=false){
+ if(checkingDevice||!S||S.owner)return
+ const uid=S.uid,previous=S.deviceHash
+ checkingDevice=true
  try{
  if(!('Notification' in window)||!S.key||await Notification.requestPermission()!=='granted')throw Error()
  const m=await import('https://www.gstatic.com/firebasejs/12.7.0/firebase-messaging.js')
  const r=await navigator.serviceWorker.ready
  if(!r.scope.endsWith('/delivery/'))throw Error()
  const token=await m.getToken(m.getMessaging(),{vapidKey:S.key,serviceWorkerRegistration:r})
- if(token&&await send('device',{token}))toast('Phone connected')
- }catch{toast('Allow notifications in Chrome and check the VAPID key.')}
+ if(!token||S?.uid!==uid)return
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))
+ const fingerprint=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')
+ if(S?.uid!==uid||S.deviceHash!==previous)return
+ if(renew&&fingerprint!==previous&&localStorage.getItem(deviceKey())!==previous)return
+ if(fingerprint!==previous&&!await send('device',{token,renew,previous}))return
+ if(S?.uid!==uid)return
+ localDevice=fingerprint;localStorage.setItem(deviceKey(),fingerprint)
+ if(!renew)toast('Phone connected')
+ render()
+ }catch{if(!renew)toast('Allow notifications in Chrome and reconnect this phone.')}finally{checkingDevice=false}
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return
@@ -282,7 +324,7 @@ document.addEventListener('click',async e=>{
  }
  if(!S)return
  if(['Home','Orders','Partners','History','Settings'].includes(k)){
- page=k;window.scrollTo(0,0);render();if(k==='History')send('history');return
+ page=k;window.scrollTo(0,0);render();if(k==='History'){if($('sync'))$('sync').textContent='Refreshing history…';send('history')};return
  }
  if(k==='clearActivity'&&S.owner){
   if(confirm('Clear all '+S.logs.length+' recent activity entries from Firestore, including older entries not shown? Orders and partners stay unchanged. This cannot be undone.')&&await send(k,{latest:id,confirm:'clear'}))toast('Activity cleared')
@@ -353,11 +395,12 @@ document.addEventListener('click',async e=>{
  }
  if(k==='duty'){if(await send('duty',{active:!S.active}))toast(S.active?'New delivery offers enabled':'New delivery offers paused');return}
  if(k==='device')return device()
- if(k==='unpair')return send('device',{token:''})
+ if(k==='unpair'){if(await send('device',{token:''})){localStorage.removeItem(deviceKey());localDevice='';render()}return}
  if(k==='theme'){localStorage.haDark=localStorage.haDark==='yes'?'no':'yes';dark();return}
  if(k==='sound'){localStorage.haMute=localStorage.haMute==='yes'?'no':'yes';render();return}
  if(k==='install'){installEvent.prompt();return}
  if(k==='logout'){
+ if(S.active&&!confirm('Signing out pauses delivery offers. To stay active, close the app instead. Sign out?'))return
  if(S.active&&!await send('duty',{active:false}))return; if(!S.owner&&S.paired&&!await send('device',{token:''}))return
  historyRows=[];page='Home';return api.signOut(auth)
  }
@@ -370,22 +413,23 @@ function clock(){
  if(!S)return
  document.querySelectorAll('[data-until]').forEach(n=>n.textContent=Math.max(0,Math.ceil((Number(n.dataset.until)-Date.now()-delta)/1000))+'s')
  if($('location')){const o=S.orders.find(t=>t.ref===selected);if(o&&S.gps?.[o.assignedPartnerUid]&&Date.now()+delta-S.gps[o.assignedPartnerUid].at>60000)$('location').textContent='No recent GPS fix'}
- if($('sync'))$('sync').textContent=(navigator.onLine?'Updated '+Math.floor((Date.now()-syncAt)/1000)+'s ago':'Offline · refresh before delivery')
+ if($('sync'))$('sync').textContent=(navigator.onLine===false?'Offline · refresh before delivery':failures?'Sync delayed · retrying':'Updated '+Math.floor((Date.now()-syncAt)/1000)+'s ago')
  for(const id of ['gps','gpsSheet'])if($(id))$(id).textContent=gpsText
 }
 setInterval(clock,1000)
 setInterval(()=>{
- if(S&&!busy&&!document.hidden&&Date.now()-syncAt>=((S.ordering&&S.ordering.next<=Date.now()+delta)?3000:(S.orders.some(o=>o.expiresAt&&o.expiresAt<=Date.now()+delta)?1000:S.orders.length?9000:20000)))send('sync',{},true)
+ if(S&&!busy&&navigator.onLine!==false&&!document.hidden&&Date.now()>=retryAt&&Date.now()-syncAt>=((S.ordering&&S.ordering.next<=Date.now()+delta)?3000:(S.orders.some(o=>o.expiresAt&&o.expiresAt<=Date.now()+delta)?1000:S.orders.length?9000:20000)))send('sync',{},true)
 },1500)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)send('sync',{},true)})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)refreshSoon()})
+window.addEventListener('online',refreshSoon)
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e})
 if('serviceWorker' in navigator){
  navigator.serviceWorker.getRegistration('../alerts/').then(reg=>reg?.update()).catch(()=>{})
  navigator.serviceWorker.register('./sw.js').catch(()=>toast('Push unavailable'))
  navigator.serviceWorker.onmessage=async e=>{
   if(e.data?.alert){e.ports[0]?.postMessage(Date.now()<e.data.until&&await ring(e.data.alert))}
-  else if(e.data?.order)pending=e.data.order
-  if(S)send('sync',{},true)
+  else if(e.data?.order){quiet();pending=e.data.order}
+  if(S)refreshSoon()
  }
 }
 boot()
