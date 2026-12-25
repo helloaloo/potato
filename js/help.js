@@ -57,7 +57,7 @@
  function schedule(n){
   waiting=true
   if(!started)started=Date.now()
-  if(Date.now()-started<180000)poll=setTimeout(()=>{if(!document.hidden&&n===seq)update('poll')},8000)
+  if(Date.now()-started<360000)poll=setTimeout(()=>{if(!document.hidden&&n===seq)update('poll')},8000)
  }
  async function update(phase='lookup'){
   clearTimeout(poll);clearTimeout(deadlineTimer)
@@ -78,7 +78,7 @@
    const r=await res.json()
    if(n!==seq)return
    if(r.ok&&r.reconciling){
-    status.textContent='Confirming the previous payment. Do not pay again.'
+    status.textContent='The payment window has ended. FamGateway still shows pending. Check payment again in 30 seconds. Do not pay twice.'
     check.dataset.i18n='help.retry';check.textContent=t('help.retry');schedule(n);return
    }
    if(r.ok&&r.expired){
@@ -104,13 +104,19 @@
    const url=new URL(r.intent||r.checkout),q=url.searchParams
    const direct=url.protocol==='upi:'&&url.hostname==='pay'&&q.getAll('am').length===1&&/^5(\.0{1,2})?$/.test(q.get('am'))&&q.get('cu')==='INR'&&q.get('pa')
    const deadline=sent+Math.min(300000,Number(r.remainingMs??300000))
-   const stale=()=>!(deadline>Date.now()+1000)
-   if(stale()){status.textContent='Checking previous payment. Do not pay again.';schedule(n);return}
+   const stale=()=>!(deadline>Date.now()+30000)
+   if(stale()||deadline-Date.now()<30000){
+    status.textContent='This session is ending. Wait for the status check before retrying.'
+    schedule(n);return
+   }
    const guard=e=>{if(stale()){e.preventDefault();if(n===seq)update('poll')}}
    host.onclick=guard
    guardPay=guard
-   deadlineTimer=setTimeout(()=>{if(n===seq)update('poll')},deadline-Date.now())
-   pay.href=direct?r.intent:r.checkout;pay.hidden=false
+   deadlineTimer=setTimeout(()=>{if(n===seq)update('poll')},deadline-Date.now()-30000)
+   // Keep the transaction reference and amount intact. Use the literal VPA separator used by Paytm.
+   const intent=direct&&!q.has('sign')&&q.getAll('pa').length===1
+    ?r.intent.replace(/([?&]pa=[a-z0-9._-]+)%40([a-z0-9.-]+)(?=&|$)/i,'$1@$2'):r.intent
+   pay.href=direct?intent:r.checkout;pay.hidden=false
    host.href=r.checkout;host.hidden=!direct
    status.textContent=success+' · FamGateway · Valid until '+new Date(deadline).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST. If debited, check payment instead of paying again.'
    check.dataset.i18n='help.retry';check.textContent=t('help.retry')
