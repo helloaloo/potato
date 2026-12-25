@@ -26,13 +26,13 @@ function login(t=''){
  app.innerHTML=`<div class="login"><article class="panel stack">${brand}${art}<h1>${invite?'Join the team':'Welcome back'}</h1><p>${invite?'Use the Google account that received your invitation.':'Sign in to manage HelloAloo deliveries in Shahpur.'}</p><button data-act="login" class="primary" ${api?'':'disabled'}>${api?'Continue with Google':'Connecting…'}</button><small>Owners and invited delivery partners only</small><p role="alert" class="error">${esc(t)}</p></article></div>`
 }
 let cursor=null,waiting=null,alarmTimer,gpsTimer,gpsSeq=0
-const audio=new Audio('./helloaloo-alert.mp3')
+const audio=new Audio('./HelloAloo-Tone.mp3')
 audio.preload='auto'
 const custom=()=>localStorage.haOrderAlert!=='system'
 function quiet(){clearTimeout(alarmTimer);audio.pause();audio.currentTime=0}
 const heard=new Map()
 async function ring(ref){
- if(document.hidden||!custom()||!S)return false
+ if(!custom()||!S)return false
  if(ref&&Date.now()-(heard.get(ref)||0)<45000)return true
  quiet()
  try{
@@ -42,9 +42,9 @@ async function ring(ref){
   return true
  }catch{toast('Tap Test sound in Settings to enable audio.');return false}
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)quiet()})
+globalThis.addEventListener?.('storage',e=>{if(e.key==='haOrderAlert'){if(!custom())quiet();if(S&&page==='Settings')render()}})
 function alertOptions(){
- return '<section class="panel stack alertOptions"><h3>'+icon('bell')+' Order alert sound</h3><div class="pair">'+['HelloAloo Alert','Default sound'].map((name,i)=>'<button data-act="alertMode" data-id="'+i+'" aria-pressed="'+(custom()===(i===0))+'">'+name+'</button>').join('')+'</div><small>'+ (custom()?'Plays here while the dashboard is open. Tap Test sound once. Background alerts use your phone settings.':'Your browser and phone control notification sound. Enable notifications on this device.')+'</small>'+(custom()?btn('preview','Test sound','bell'):'')+'</section>'
+ return '<section class="panel stack alertOptions"><h3>'+icon('bell')+' Order alert sound</h3><div class="pair">'+['HelloAloo Alert','Default sound'].map((name,i)=>'<button data-act="alertMode" data-id="'+i+'" aria-pressed="'+(custom()===(i===0))+'">'+name+'</button>').join('')+'</div><small>'+ (custom()?'Tap Test sound once on this device. Keep this dashboard open for the HelloAloo tone. If Chrome suspends it, your phone controls the sound.':'Your browser and phone control notification sound. Enable notifications on this device.')+'</small>'+(custom()?btn('preview','Test sound','bell')+'<details><summary>Use this sound on Android</summary><p>Download the tone. Long press a HelloAloo notification, open its notification settings and choose Sound. Select the downloaded MP3 if supported. This may affect other alerts on the same channel. To undo, select the default tone there.</p><a class="btn" href="./HelloAloo-Tone.mp3" download>Download HelloAloo tone</a></details>':'')+'</section>'
 }
 function partnerInfo(o){
  const person=S.team?.find(p=>p.uid===o.assignedPartnerUid)||S.ownerDuty?.find(p=>p.uid===o.assignedPartnerUid)
@@ -62,7 +62,7 @@ async function boot(){
  api=a;auth=a.initializeAuth(core.initializeApp(HelloFirebase),{persistence:[a.indexedDBLocalPersistence,a.browserLocalPersistence,a.browserSessionPersistence],popupRedirectResolver:a.browserPopupRedirectResolver})
  a.onAuthStateChanged(auth,async u=>{
  account=u
- if(!u){historyRows=[];page='Home';S=null;sheet.close();stopGps();login();return}
+ if(!u){quiet();historyRows=[];page='Home';S=null;sheet.close();stopGps();login();return}
  await send(invite?'join':'sync',invite?{invite}:{})
  })
  }catch{login('Google sign-in could not load. Check your internet and reload.')}
@@ -83,7 +83,15 @@ async function send(op,data={},silent=false){
  const r=await res.json()
  if(current!==account)return false
  if(!r.ok)throw Error(r.code)
- if(op==='join'){invite=null;history.replaceState(null,'',location.pathname)}
+ if(r.invitation){
+  S=null;sheet.close();stopGps()
+  app.innerHTML=`<div class="login"><article class="panel stack">${brand}<h1>Delivery invitation</h1><p>HelloAloo invited ${esc(r.email)} to deliver orders in Shahpur. Accepting makes you active for new offers.</p>${btn('acceptInvite','Accept invitation','check','primary',r.invitation)}${btn('switchAccount','Use another account')}</article></div>`
+  return true
+ }
+ if(op==='setOrdering'){
+  S.ordering=r.ordering;delta=r.now-Date.now();render();toast(r.ordering.open?'Ordering enabled':'Ordering closed');return true
+ }
+ if(op==='join'||op==='acceptInvite'){invite=null;history.replaceState(null,'',location.pathname)}
  const prev=S;S=r;syncAt=Date.now();delta=r.now-syncAt
  if(prev&&document.hasFocus())for(const t of r.orders)if(!prev.orders.some(x=>x.ref===t.ref))ring(t.ref)
  if(op==='history'){cursor=r.cursor;historyRows=data.cursor?[...historyRows,...r.history.filter(t=>!historyRows.some(x=>x.ref===t.ref))]:r.history}
@@ -92,7 +100,7 @@ async function send(op,data={},silent=false){
  if(op!=='history'&&prev)historyRows=historyRows.filter(t=>!prev.orders.some(o=>o.ref===t.ref)||r.orders.some(o=>o.ref===t.ref))
  historyRows=historyRows.map(t=>r.orders.find(o=>o.ref===t.ref)||t)
  track()
- if(!silent||!prev||JSON.stringify([prev.orders,prev.team,page==='Partners'&&prev.gps,prev.active,prev.ownerDuty])!==JSON.stringify([r.orders,r.team,page==='Partners'&&r.gps,r.active,r.ownerDuty]))render()
+ if(!silent||!prev||JSON.stringify([prev.orders,prev.team,page==='Partners'&&prev.gps,prev.active,prev.ownerDuty,prev.ordering])!==JSON.stringify([r.orders,r.team,page==='Partners'&&r.gps,r.active,r.ownerDuty,r.ordering]))render()
  if(pending){
  const id=pending;pending='';history.replaceState(null,'',location.pathname)
  if(S.owner&&!S.orders.some(o=>o.ref===id)&&op!=='history'){pending=id;page='History';setTimeout(()=>send('history'),50)}
@@ -155,9 +163,15 @@ function team(){
  }).join('')||'<p>Invite your first partner to begin.</p>'}</div>`
 }
 function map(c,partner=false){return `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(c.address||[c.lat,c.lon].join(","))}">${icon('pin')}${partner?'Partner GPS · '+date(c.at):'Open Maps'}</a>`}
+function hoursCard(){
+ const h=S.ordering
+ if(!S.owner||!h)return ''
+ const next=new Date(h.next).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit',hour12:true})
+ return `<section class="panel stack orderHours"><div class="spread wrap"><h3>Ordering timing</h3><b class="${h.open?'isOpen':'isClosed'}">${h.open?'Open':'Closed'}</b></div><p>Daily · 11:00 AM – 9:00 PM IST</p><small>${h.manual?'Manual setting until '+next+' IST.':'Automatic schedule.'} ${h.open?'Close ordering to pause new orders.':'Enable ordering to start taking orders.'} Existing orders stay active.</small>${btn('setOrdering',h.open?'Close ordering':'Enable ordering','',h.open?'danger':'primary')}<small>Schedule resumes at ${next} IST after a manual change.</small></section>`
+}
 function settings(){
  const lang='<label>Dashboard language<select id="lang">'+['English','Hinglish','हिन्दी','ગુજરાતી'].map((x,i)=>'<option value="'+i+'" '+(Number(localStorage.haDeliveryLang||0)===i?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
- return `<div class="stack"><h2>Settings</h2>${alertOptions()}<div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty()+'<a class="btn" href="../alerts/">Manage owner alerts</a>':duty()+btn('device','Connect this phone','bell')+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Feedback sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${installEvent?btn('install','Install HelloAloo'):''}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join('')+(S.logs.length?btn('clearActivity','Clear activity ('+S.logs.length+')','','danger',S.logs[0].id):'<p>No recent activity.</p>'):''}</div>`
+ return `<div class="stack"><h2>Settings</h2>${hoursCard()}${alertOptions()}<div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty()+'<a class="btn" href="../alerts/">Manage owner alerts</a>':duty()+btn('device','Connect this phone','bell')+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Feedback sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${installEvent?btn('install','Install HelloAloo'):''}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join('')+(S.logs.length?btn('clearActivity','Clear activity ('+S.logs.length+')','','danger',S.logs[0].id):'<p>No recent activity.</p>'):''}</div>`
 }
 function render(){
  if(!S)return
@@ -257,6 +271,12 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b)return
  const {act:k,id}=b.dataset
  if(k==='close'){sheet.close();return}
+ if(k==='acceptInvite'&&account)return send('acceptInvite',{id})
+ if(k==='switchAccount')return api.signOut(auth)
+ if(k==='setOrdering'&&S?.owner&&S.ordering){
+  if(Date.now()+delta>=S.ordering.next)return send('sync')
+  return send(k,{open:!S.ordering.open,next:S.ordering.next})
+ }
  if(k==='retrySync')return send(invite?'join':'sync',{invite})
  if(k==='login'){
  try{const p=new api.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await api.signInWithPopup(auth,p);if(account&&!S&&!busy)await send(invite?'join':'sync',{invite})}catch(err){login(err.code||'Sign-in failed')};return
@@ -295,7 +315,7 @@ document.addEventListener('click',async e=>{
   return
  }
  if(k==='more')return send('history',{cursor})
- if(k==='alertMode'){quiet();localStorage.haOrderAlert=id==='1'?'system':'official';render();return}
+ if(k==='alertMode'){quiet();localStorage.haOrderAlert=id==='1'?'system':'official';if(custom())ring();render();return}
  if(k==='preview')return ring()
  if(k==='partnerDuty'&&S.owner){
   const p=S.team.find(p=>p.id===id)
@@ -350,14 +370,15 @@ function clock(){
 }
 setInterval(clock,1000)
 setInterval(()=>{
- if(S&&!busy&&!document.hidden&&Date.now()-syncAt>=(S.orders.some(o=>o.expiresAt&&o.expiresAt<=Date.now()+delta)?1000:S.orders.length?9000:20000))send('sync',{},true)
+ if(S&&!busy&&!document.hidden&&Date.now()-syncAt>=((S.ordering&&S.ordering.next<=Date.now()+delta)?3000:(S.orders.some(o=>o.expiresAt&&o.expiresAt<=Date.now()+delta)?1000:S.orders.length?9000:20000)))send('sync',{},true)
 },1500)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)send('sync',{},true)})
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e})
 if('serviceWorker' in navigator){
+ navigator.serviceWorker.getRegistration('../alerts/').then(reg=>reg?.update()).catch(()=>{})
  navigator.serviceWorker.register('./sw.js').catch(()=>toast('Push unavailable'))
  navigator.serviceWorker.onmessage=async e=>{
-  if(e.data?.alert){e.ports[0]?.postMessage(await ring(e.data.alert))}
+  if(e.data?.alert){e.ports[0]?.postMessage(Date.now()<e.data.until&&await ring(e.data.alert))}
   else if(e.data?.order)pending=e.data.order
   if(S)send('sync',{},true)
  }

@@ -72,3 +72,11 @@ dialog.missingPrompt{inset:0;margin:auto;width:min(92vw,420px);max-height:90dvh;
 .missingPrompt::backdrop{background:#071e18ac;backdrop-filter:blur(5px)}
 .missingPrompt .choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .missingPrompt button{min-height:46px;border-radius:15px;font-weight:800}
+
+.orderHours{background:linear-gradient(145deg,var(--p),var(--soft))}
+.orderHours b{font-size:.86rem;border-radius:18px;padding:5px 13px}
+.orderHours .isOpen{background:#ddf5dd;color:#105738}
+.orderHours .isClosed{background:#ffe8dd;color:#912f12}
+.orderHours button,.alertOptions .btn{min-height:46px;width:100%}
+.alertOptions summary{cursor:pointer;font-weight:750;color:var(--green);padding-block:6px}
+.alertOptions details p{font-size:.9rem;margin:6px 0 12px}
