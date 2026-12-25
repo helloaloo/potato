@@ -130,13 +130,12 @@ function rows(list){
 const stats=items=>'<div class="stats">'+items.map(([i,n,t])=>`<div class="panel"><div class="tile">${icon(i)}</div><div><small>${t}</small><b>${n}</b></div></div>`).join('')+'</div>'
 const duty=()=>`<button type="button" data-act="duty" role="switch" aria-label="Delivery availability" aria-checked="${!!S.active}" class="toggle ${S.active?'on':''}"><i></i>${S.active?'Active':'Inactive'}</button>`
 function recoverySection(o){
- if(!o.feeApprovedAt&&o.deliveryStatus!=='ON_ROUTE')return ''
- if(!o.feeApprovedAt&&!S.owner)return '<small>Missing code? Ask an owner to verify the recipient. Do not hand over without approval and verified payment.</small>'
+ if(!o.feeApprovedAt&&!S.owner)return ''
+ if(!S.orders.some(x=>x.ref===o.ref))return ''
  let content=''
- if(o.codeFeePaid)content='<strong>₹5 paid · '+date(o.feePaidAt)+'</strong><small>Separate from the order total. Collect any COD balance.</small>'
- else if(o.feeApprovedAt)content='<strong>Awaiting ₹5 payment</strong><p>Open Help and enter the full order ID. Never accept a payment screenshot as confirmation.</p>'+btn('copyRecovery','Copy customer help link')+btn('checkFee','Check payment','refresh')
- else if(!S.feeEnabled)content='<p>UPI is off. Keep the delivery on hold without a code. Do not collect a manual fee.</p>'
- else content='<p>Ask the recipient to state the order details before showing anything. Match name, phone, address and order, or check reliable proof. With neither, refuse handover.</p><select id="evidence" aria-label="Verification basis"><option value="">Select verified evidence</option><option value="details">Order details matched</option><option value="proof">Proof checked in person</option></select>'+btn('approveFee','Approve ₹5 payment','check','primary')
+ if(o.codeFeePaid)content='<strong>Code Update · ₹5 paid</strong><small>Use the new four-digit code. Collect any outstanding COD separately.</small>'
+ else if(o.feeApprovedAt)content='<strong>Missing Code</strong><p>Wait for a verified ₹5 payment and the new PIN before handover.</p>'+(S.owner?(S.feeEnabled?btn('copyRecovery','Copy customer help link')+btn('checkFee','Check payment','refresh'):'<small>UPI is off. Payment is unavailable.</small>'):'')
+ else content=btn('approveFee','Missing Code','check','primary')
  return '<section class="panel stack feeBox"><h3>Missing delivery code</h3>'+content+(S.owner&&o.feeApprovedAt?'<small>Verified by '+esc(o.feeApprovedBy)+' · '+esc(o.feeBasis)+' · '+date(o.feeApprovedAt)+(o.feeUtr?' · UTR '+esc(o.feeUtr):'')+'</small>':'')+'</section>'
 }
 function home(){
@@ -145,7 +144,7 @@ function home(){
  ${S.owner?'<div class="duty-note"><b>My deliveries · '+l.filter(t=>t.assignedPartnerUid===S.uid).length+'</b><span>'+(S.active?'Random offers on · 60s to accept':'Random offers off · Owner alerts on')+'</span></div>':''}
  ${stats([['Orders',l.length,S.owner?'Open orders':'My orders'],['pin',n,'On route'],S.owner?['Partners',a,'Active team']:['cash','₹'+l.reduce((n,o)=>n+(o.method==='cod'?o.total:0),0),'COD due']])}
  ${!S.owner&&!S.paired?btn('device','Enable notifications','bell','primary'):''}
- ${S.owner?'<section class="panel stack feeBox"><h3>Missing code · ₹5</h3><small>'+(S.feeEnabled?'Open an on-route order to verify the recipient.':'FamGateway UPI is off. Payment requests are unavailable.')+'</small>'+rowsForFees(l)+'</section>':''}
+ ${S.owner?'<section class="panel stack feeBox"><h3>Missing code · ₹5</h3><small>'+(S.feeEnabled?'Open an active order to verify the recipient.':'FamGateway UPI is off. Payment requests are unavailable.')+'</small>'+rowsForFees(l)+'</section>':''}
  <div class="spread space"><h2>Live orders</h2>${btn('Orders','View all','next','plain')}</div><div class="stack">${rows(l.slice(0,6))}</div>`
 }
 function rowsForFees(l){return l.filter(t=>t.feeApprovedAt).map(t=>btn('order','#'+esc(t.ref.slice(-6))+' · '+(t.codeFeePaid?'₹5 paid':'Awaiting ₹5'),'next','',t.ref)).join('')}
@@ -196,7 +195,7 @@ function openOrder(id){
  if(stage==='OFFERED')actions=btn('accept','Accept delivery','check','primary')+btn('decline','Decline','','danger')
  if(stage==='ACCEPTED')actions=btn('pickup','Mark as picked up','Orders','primary')
  if(stage==='PICKED_UP')actions='<small>While delivering, your current location will be shared with the owners. Keep this screen open for updates.</small>'+btn('start','Start delivery','pin','primary')
- if(stage==='ON_ROUTE')actions=`<p id="gpsSheet">${esc(gpsText)}</p><form id="verify" class="stack">${cod?'<label class="row"><input type="checkbox" name="cash" required> Cash collected · ₹'+o.total+'</label>':''}${o.codeFeePaid?'<button class="primary">Complete verified handover · ₹5 paid</button>':`<label>Enter secret code<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" placeholder="0000"></label><button class="primary">Verify &amp; complete delivery</button>`}</form>`
+ if(stage==='ON_ROUTE')actions=`<p id="gpsSheet">${esc(gpsText)}</p><form id="verify" class="stack">${cod?'<label class="row"><input type="checkbox" name="cash" required> Cash collected · ₹'+o.total+'</label>':''}${o.status==='Missing Code'?'<strong>Awaiting replacement code</strong>':'<label>Enter secret code<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" placeholder="0000"></label><button class="primary">Verify &amp; complete delivery</button>'}</form>`
  }
  modal('Order #'+esc(id.slice(-6)),`<div class="spread">${pill(o)}<small>${date(o.at)}</small></div><div class="row"><img width="70" src="${pic(o)}" alt=""><div><h3>${esc(o.product)} · ${o.grams/1000} kg</h3><p>₹${o.sub} + ₹${o.fee} delivery</p></div></div><div class="panel"><b>${cod?(o.paymentStatus==='PAID'?'Cash collected':'Collect cash'):'UPI paid'} · ₹${o.total}</b></div>
  ${o.name?`<h3>${esc(o.name)}</h3><p>${esc(o.address)}</p><div class="row wrap"><a class="btn" href="tel:${esc(o.phone)}">${icon('phone')}${esc(o.phone)}</a>${o.address||o.coords?map(o.address?{address:o.address}:o.coords):''}${o.address&&o.coords?map(o.coords).replace('Open Maps','GPS pin'):''}</div>`:''}
@@ -207,7 +206,7 @@ function openOrder(id){
  ${live&&S.owner?`<hr>
  ${!mine?btn('self','Deliver myself','Orders'):''}
  <select id="target" aria-label="Choose partner"><option value="">Select active partner</option>${S.team.filter(p=>p.active&&p.uid!==o.assignedPartnerUid).map(p=>'<option value="'+esc(p.uid)+'">'+esc(p.name)+'</option>').join('')}</select>${btn('assign','Assign partner')}${btn('cancel','Cancel order','','danger')}`:''}<small>${esc(o.ref)}</small>`)
- if($('verify'))$('verify').onsubmit=e=>{e.preventDefault();unlockSound();send('verify',{ref:id,recovery:o.codeFeePaid===true,pin:e.target.elements.pin?.value,cash:!!e.target.elements.cash?.checked})}
+ if($('verify'))$('verify').onsubmit=e=>{e.preventDefault();unlockSound();send('verify',{ref:id,pin:e.target.elements.pin?.value,cash:!!e.target.elements.cash?.checked})}
 }
 function unlockSound(){try{ctx??=new AudioContext();ctx.resume()}catch{}}
 function tone(good){
@@ -271,9 +270,12 @@ document.addEventListener('click',async e=>{
   return
  }
  if(k==='approveFee'&&S.owner){
-  const basis=$('evidence').value
-  if(!basis)return hint('Verify the customer first.')
-  if(confirm('Confirm you verified this recipient for #'+selected.slice(-6)+' and allow a separate ₹5 recovery payment?'))await send(k,{ref:selected,basis})
+  const ref=selected,box=document.createElement('dialog')
+  box.className='missingPrompt'
+  box.innerHTML=`<form method="dialog" class="stack"><h2>Missing Code · #${esc(ref.slice(-6))}</h2><p>Are you sure you want to change this order’s status to Missing Code?</p><small>Verify the recipient first. The old PIN will stop working. ${S.feeEnabled?'A new PIN requires ₹5 payment.':'UPI is off. A new PIN cannot be issued until payments are enabled.'}</small><select required aria-label="Verification basis"><option value="">Select verified evidence</option><option value="details">Order details matched</option><option value="proof">Proof checked in person</option></select><div class="choices"><button value="no" formnovalidate autofocus>No</button><button value="yes" class="primary">Yes</button></div></form>`
+  document.body.append(box)
+  box.onclose=()=>{const basis=box.querySelector('select').value;box.remove();if(box.returnValue==='yes'&&basis&&selected===ref)send(k,{ref,basis})}
+  box.showModal()
   return
  }
  if(k==='copyRecovery'){
