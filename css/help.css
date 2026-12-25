@@ -30,7 +30,7 @@
 #findFee label{font-weight:750;margin:7px 0 -6px;font-size:.9rem}
 #feeRef,#findFee button,#findFee a{width:100%;min-height:50px;border:1px solid var(--edge);border-radius:14px;font:inherit;font-weight:750;padding:13px 14px}
 #feeRef{font-size:16px;min-width:0;background:var(--bg);color:var(--ink);font-weight:550}
-#feeRef:focus{outline:0;border-color:var(--brand-ink)}
+.feeKey #feeRef:focus{outline:none;box-shadow:none}
 #feeCheck,#feePay{color:white;background:var(--green);box-shadow:0 4px 0 var(--green-d)}
 #feeCheck:after{content:"";width:9px;height:9px;border-top:2px solid;border-right:2px solid;transform:rotate(45deg);margin-left:6px}
 #feeCheck:disabled{opacity:.65}
@@ -86,7 +86,8 @@ html[data-motion=on] .haWin~.pin b{animation:haFlip .47s calc(.18s + var(--n)*.0
 .feeKey{display:flex;align-items:center;border:1px solid var(--edge);border-radius:14px;background:var(--bg);padding-left:13px}
 .feeKey b{white-space:nowrap;color:var(--brand-ink)}
 .feeKey #feeRef{min-width:0;padding-inline:4px;font:600 clamp(.83rem,3.65vw,1rem) monospace;background:transparent;border:none}
-.feeKey:focus-within{outline:2px solid var(--brand-ink)}
+.feeKey:focus-within{border-color:var(--brand-ink)}
+@media (forced-colors:active){.feeKey:focus-within{outline:1px solid Highlight}}
 #feeStatus:not(:empty){overflow-wrap:anywhere}
 #findFee:not(:has(#feePay:not([hidden]),.newPin)) #feeStatus{background:#fff0eb;color:#a42820}
 .feeResult:empty{display:none}.feeResult{display:grid;gap:12px;text-align:center;min-width:0}
