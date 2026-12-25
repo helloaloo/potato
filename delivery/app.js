@@ -124,7 +124,7 @@ async function send(op,data={},silent=false){
  if(selected&&sheet.open){
  const item=S.orders.find(t=>t.ref===selected),old=prev?.orders.find(t=>t.ref===selected)
  if(!item){if(old||!historyRows.some(t=>t.ref===selected)){sheet.close();toast('Order is no longer active.')}}
- else if(!silent||item.codeFeePaid!==old?.codeFeePaid||item.feeApprovedAt!==old?.feeApprovedAt||item.deliveryStatus!==old?.deliveryStatus||item.assignedPartnerUid!==old?.assignedPartnerUid)openOrder(selected)
+ else if((!silent&&op!=='editPin')||item.codeFeePaid!==old?.codeFeePaid||item.feeApprovedAt!==old?.feeApprovedAt||item.deliveryStatus!==old?.deliveryStatus||item.assignedPartnerUid!==old?.assignedPartnerUid)openOrder(selected)
  else if($('location'))$('location').innerHTML=positionInfo(item)
  }
  return true
@@ -233,7 +233,7 @@ function openOrder(id){
  ${o.name?`<h3>${esc(o.name)}</h3><p>${esc(o.address)}</p><div class="row wrap"><a class="btn" href="tel:${esc(o.phone)}">${icon('phone')}${esc(o.phone)}</a>${o.address||o.coords?map(o.address?{address:o.address}:o.coords):''}${o.address&&o.coords?map(o.coords).replace('Open Maps','GPS pin'):''}</div>`:''}
  ${partnerInfo(o)}
  ${recoverySection(o)}
- ${S.owner?'<div class="pair">'+btn('editPin','Edit code')+btn('deleteOrder','Delete order','','danger')+'</div><div id="manageOrder"></div>':''}
+ ${S.owner?'<div class="pair">'+(o.status==='Missing Code'?'<small>Code editing unlocks after the ₹5 payment is verified.</small>':btn('editPin','Edit code'))+btn('deleteOrder','Delete order','','danger')+'</div><div id="manageOrder"></div>':''}
  ${actions}
  ${live&&S.owner?`<hr>
  ${!mine?btn('self','Deliver myself','Orders'):''}
@@ -352,11 +352,14 @@ document.addEventListener('click',async e=>{
  if(k==='checkFee'){
   const ref=selected
   try{
-   const resp=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,check:true}),signal:AbortSignal.timeout(18000)})
+   const resp=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,check:true,phase:'lookup'}),signal:AbortSignal.timeout(18000)})
    const r=await resp.json()
    if(ref!==selected)return
    if(r.paid)await send('sync')
-   else hint(r.expired?'Payment link expired. Contact owner.':'Payment not confirmed. Check again before handover.')
+   else {
+    const text=r.expired||r.approved?'No active payment. Ask the customer to check approval and choose secure QR. If debited, do not pay again.':'Payment not confirmed. Check again before handover.'
+    hint(text);$('hint')?.scrollIntoView({block:'nearest'})
+   }
   }catch{hint('Cannot check payment. Do not hand over yet.')}
   return
  }
@@ -373,15 +376,23 @@ document.addEventListener('click',async e=>{
   const ref=selected,del=k==='deleteOrder',suffix=ref.slice(-6),box=$('manageOrder')
   box.innerHTML='<form class="panel stack" id="changeOrder"><label>'+(del?'Type '+esc(suffix)+' to permanently delete this order':'New 4-digit code')+'<input autocomplete="off" name="change" required '+(del?'maxlength="6" autocapitalize="characters"':'inputmode="numeric" pattern="[0-9]{4}" maxlength="4"')+'></label><small>'+(del?'Removes this document and changes history totals. Payment is not refunded.':'Tell the customer directly. Old receipts and emails keep the previous code.')+'</small><div class="pair">'+btn('dismissChange','Back')+'<button class="'+(del?'danger':'primary')+'">'+(del?'Delete forever':'Save code')+'</button></div><div role="alert" class="error"></div></form>'
   const form=$('changeOrder')
-  form.elements.change.focus()
+  const input=form.querySelector('input')
+  form.scrollIntoView({block:'center'});input.focus()
+  if(!del)input.oninput=()=>{input.value=input.value.replace(/[^0-9]/g,'').slice(0,4)}
   form.onsubmit=async event=>{
    event.preventDefault()
-   const value=form.elements.change.value
+   const value=input.value
    if(del&&value.trim().toUpperCase()!==suffix){form.querySelector('.error').textContent='Order number does not match.';return}
    if(selected!==ref||!sheet.open)return
-   if(await send(k,del?{ref,confirm:ref}:{ref,pin:value})){
+   const save=form.querySelector('button.primary,button.danger')
+   if(save.disabled)return
+   save.disabled=true;save.textContent='Saving…'
+   const ok=await send(k,del?{ref,confirm:ref}:{ref,pin:value})
+   if(!ok){save.disabled=false;save.textContent=del?'Delete forever':'Save code';form.querySelector('.error').textContent=$('hint')?.textContent||'Could not confirm the change. Try again.';return}
+   if(selected!==ref||!sheet.open)return
+   {
     if(del){sheet.close();toast('Order deleted')}
-    else {box.innerHTML='';hint('Code updated. Tell the customer directly.')}
+    else {$('manageOrder').innerHTML='<div class="panel" role="status"><b>Delivery code updated</b><p>Share the new code directly with the verified customer. Previous downloads still show the old code.</p></div>';$('manageOrder').scrollIntoView({block:'center'})}
    }
   }
   return
