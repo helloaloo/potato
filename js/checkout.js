@@ -30,10 +30,9 @@ const masked=()=>'+91 •••••• '+state.phone.slice(-4);
 const state={name:'',phone:'',checked:false,location:'',address:'',agree:false,grams:0,method:'cod'};
 let step=0,mode='',receipt=null,gps=0,animation,locked=false,tracking=false;
 const valid=()=>!!session.token&&api.current(id)?.token===session.token;
-let gpsTimer,activePayment=null,pollTimer,pollBusy=false;
-const payKey='ha.fg.'+session.token;
+let gpsTimer;
 function expired(){
- if(activePayment||receipt||step===4||locked&&mode==='placing')return;
+ if(receipt||step===4||locked&&mode==='placing')return;
  step=4;gps++;clearTimeout(animation);close();
  view.innerHTML='<h1>'+t('expiredFlow')+'</h1>'+button('home',t('home'));bind('home',home);
 }
@@ -158,7 +157,7 @@ function readFix(seq,done){
     if(key==='inside')coords={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,at};
     finish(key);
    },e=>retry(({1:'denied',2:'unavailable',3:'timeout'})[e.code]||'unavailable'),
-   {enableHighAccuracy:true,timeout:tries===1?11000:8000,maximumAge:0});
+   {enableHighAccuracy:tries%2===1,timeout:tries===1?8000:5500,maximumAge:tries===2?30000:0});
   }catch(e){retry(e.name==='SecurityError'?'denied':'unavailable')}
  }
  attempt();
@@ -169,7 +168,7 @@ function refreshFix(){
   locked=false;
   if(key==='inside'){state.location='inside';payment();return}
   coords=null;state.location=key;mode='gpsError';
-  show('<p>'+t(key)+'</p>'+button('retryGPS',t('detect')),t('refreshGPS'));
+  show('<p>'+t(key)+'</p>'+button('retryGPS',t('detect'))+button('pinDetails',t('edit'),'secondary'),t('refreshGPS'));bind('pinDetails',()=>{close();move(0)});
   bind('retryGPS',refreshFix);
  });
 }
@@ -177,8 +176,18 @@ function locationUI(){
  const status=state.location,ok=status==='inside';
  $('location').innerHTML=button('detect',icon(ok?'check':'pin')+t(ok?'refreshGPS':status==='checking'?'checking':'detect'),ok?'verified secondary':'secondary')+
  '<p class="feedback '+(ok?'good':'')+'" role="status">'+(status?t(status):'')+'</p>'+
- (ok&&coords?'<small class="good">'+Math.round(api.distance(coords.lat,coords.lon))+' m · GPS ±'+Math.ceil(coords.accuracy)+' m</small>':'')+
+ (ok&&coords?'<small class="good">'+Math.round(api.distance(coords.lat,coords.lon))+' m · '+(coords.source==='pin'?'Selected delivery pin':'Location ±'+Math.ceil(coords.accuracy)+' m')+'</small>':'')+
  (status==='checking'?button('stopGPS',t('stopGPS'),'text'):'');
+ if(state.checked&&!ok&&status!=='checking'){
+  $('location').innerHTML+='<details style="margin:12px 0;padding:14px;background:var(--green-soft);border-radius:16px" '+(status?'open':'')+'><summary style="cursor:pointer;font-weight:750">Choose a delivery pin instead</summary><p>Location unclear? Open <a href="https://www.google.com/maps/@23.0352451,72.5823777,16z" target="_blank" rel="noreferrer">Google Maps</a>, right-click your delivery address and click the coordinates to copy. Paste both numbers here.</p><label>Latitude, longitude<input id="coordsEntry" autocomplete="off" placeholder="Latitude, longitude"></label><small role="alert" id="pinError"></small>'+button('usePin','Use this delivery pin','secondary')+'</details>';
+  bind('usePin',()=>{
+   const m=$('coordsEntry').value.trim().match(/^(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})$/);
+   if(!m){$('pinError').textContent='Paste the coordinate pair with at least 4 decimal places.';return}
+   const lat=Number(m[1]),lon=Number(m[2]);
+   if(Math.abs(lat)>90||Math.abs(lon)>180||api.distance(lat,lon)>1000){$('pinError').textContent=t('outside');return}
+   coords={lat,lon,at:Date.now(),accuracy:0,source:'pin'};result('inside')
+  })
+ }
  bind('stopGPS',()=>{clearTimeout(gpsTimer);result('')});
  $('detect').disabled=!state.checked||status==='checking';
  function result(key){
@@ -219,19 +228,15 @@ function bill(){
  const {sub,fee,total}=totals();
  return '<div class="bill"><p>'+t('p_'+id)+' · '+kg(state.grams)+' × '+t('rate')+'<b>'+money(sub)+'</b></p><p>'+t('fees.fee')+'<b>'+ (fee?money(fee):t('free'))+'</b></p><p>'+t('total')+'<strong>'+money(total)+'</strong></p></div>';
 }
-let upiAvailable=false,checkingGateway=false;
-function refreshPayments(){
- if(localTest()){upiAvailable=false;return}if(checkingGateway)return;
- checkingGateway=true;const sent=Date.now();
- CODOrders.call({action:'capabilities'}).then(r=>{if(Number.isFinite(r.serverTime))clockOffset=r.serverTime-Math.round((sent+Date.now())/2);upiAvailable=r.upi===true}).catch(()=>{upiAvailable=false}).finally(()=>{
-  checkingGateway=false;
-  if(mode==='method'&&panel.open&&!locked)payment()
- });
+function syncTime(){
+ if(localTest())return;
+ const sent=Date.now();
+ CODOrders.call({action:'capabilities'}).then(r=>{if(Number.isFinite(r.serverTime))clockOffset=r.serverTime-Math.round((sent+Date.now())/2)}).catch(()=>{});
 }
 function quantity(){
- refreshPayments();
+ syncTime();
  const d=cfg.delivery;let options='';
- for(let g=d.min;g<=d.max;g+=d.step)options+='<label><input type="radio" name="grams" value="'+g+'" '+(state.grams===g?'checked':'')+'><span>'+kg(g)+'<small>'+money(price.calculateProductSubtotal(id,g,'online'))+'</small></span></label>';
+ for(let g=d.min;g<=d.max;g+=d.step)options+='<label><input type="radio" name="grams" value="'+g+'" '+(state.grams===g?'checked':'')+'><span>'+kg(g)+'<small>'+money(price.calculateProductSubtotal(id,g,'cod'))+'</small></span></label>';
  view.innerHTML='<h1 tabindex="-1">'+t('how')+'</h1><div class="split"><span class="verified">'+masked()+'</span>'+button('edit',t('edit'),'text')+'</div><small>'+t('fees.intro')+'</small><div id="options">'+options+'</div><a class="text" href="./index.html#contact-us">'+t('hero.bulk')+'</a><div id="summary"></div>';
  bind('edit',()=>move(0));
  $('options').onchange=e=>{state.grams=Number(e.target.value);sfx('product');update()};
@@ -246,73 +251,12 @@ function update(){
  bind('order',()=>{if(!valid())return expired();if(ready()||!coords)payment()});
 }
 function payment(){
+ if(coords?.source==='pin')coords.at=Date.now();
  if(!coords||Math.abs(Date.now()-coords.at)>480000)return refreshFix();
- mode='method';progress(2);if(localTest())upiAvailable=false;
- if(!upiAvailable)state.method='cod';
- const options=['cod','online'].map(m=>'<label><input type="radio" name="method" value="'+m+'" '+(state.method===m?'checked':'')+(m==='online'&&!upiAvailable?' disabled':'')+'>'+icon(m==='online'?'bolt':'rupee')+t(m)+(m==='online'&&!upiAvailable?' ('+(checkingGateway?'…':t('upiOff'))+')':'')+'</label>').join('');
- show((localTest()?'<strong>Local test · No real order</strong>':'')+'<div class="methods">'+options+'</div>'+bill()+notice()+button('go',t(state.method==='cod'?'codGo':'payUPI')+' · '+money(totals().total)), 'HelloAloo · '+t('complete'));
- panel.querySelectorAll('[name=method]').forEach(r=>r.onchange=()=>{if(r.value==='online'&&!upiAvailable)return;state.method=r.value;payment();panel.querySelector(':checked')?.focus()});
- bind('go',()=>!coords||Math.abs(Date.now()-coords.at)>480000?refreshFix():state.method==='cod'?confirmOrder():beginUPI());
+ mode='method';progress(2);
+ show('<strong class="good">'+t('cod')+'</strong>'+bill()+notice()+button('go',t('codGo')+' · '+money(totals().total)), 'HelloAloo · '+t('complete'));
+ bind('go',()=>!coords||Math.abs(Date.now()-coords.at)>480000?refreshFix():confirmOrder());
 }
-async function beginUPI(){
- if(!valid())return expired();if(locked||!ready()||!coords)return;
- show(packing(),t('payUPI'),true);
- try{
-  const sent=Date.now();
-  const a=await CODOrders.call({action:'startUPI',token:session.token,phone:'+91'+state.phone,product:id,method:'online',name:state.name,address:state.address,grams:state.grams,confirmed:state.agree,coords:{...coords,at:coords.at+clockOffset},total:totals().total});
-  if(!/^fg_[A-Za-z0-9_-]+$/.test(a.gatewayId)||a.checkout!=='https://famgateway.in/pay.php?order_id='+a.gatewayId||a.total!==totals().total)throw Error();
-  activePayment={ref:a.ref,url:a.checkout,intent:a.intent,grams:state.grams,until:sent+Math.min(300000,Number(a.remainingMs??300000))};
-  try{sessionStorage.setItem(payKey,JSON.stringify(activePayment))}catch{}
-  paymentWindow();
- }catch(e){
-  if(e.code==='stale-gps'){refreshPayments();return refreshFix()}
-       if(e.code==='closed'){show('<p>11:00 AM – 9:00 PM IST</p>'+button('home',t('home')),'Ordering closed');bind('home',home);return}
-  const reason=e.code==='disabled'?'upiOff':e.code==='amount'?'exactOnly':apiError(e);
-  show('<p>'+t(reason)+'</p>'+button('recover',t('retry'))+contact(),t('notConfirmed'));
-  bind('recover',()=>{close();if(reason==='weak')return refreshFix();state.method='cod';payment()});
- }
-}
-function paymentWindow(){
- const a=activePayment;
- state.grams=a.grams;state.method='online';mode='waiting';progress(2);
- const direct=window.helloAlooIntent?.(a.intent,totals().total);
- const mobile=direct&&a.until>Date.now()+30000?'<a id="payApp" class="primary" style="display:flex;justify-content:center;align-items:center;text-decoration:none">'+t('help.app')+' · '+money(totals().total)+'</a>':'';
- show('<p>#'+a.ref.slice(-6)+' · '+money(totals().total)+'</p><p>'+t('payNote')+'</p>'+notice()+mobile+'<a id="payLink" class="primary" target="_blank" rel="noopener noreferrer">'+t('openPay')+'</a>'+button('recheck',t('checkPay'),'secondary')+'<p id="verifyMsg" role="status"></p>'+'<div style="display:flex;justify-content:center;align-items:center;gap:16px;flex-wrap:wrap">'+button('exitUPI',t('home'),'text')+contact()+'</div>',t('online'),true);
- $('payLink').href=a.url;
- if(mobile){
-  const link=$('payApp');link.href=direct;
-  const expire=()=>{link.style.display='none';link.removeAttribute('href')};
-  link.onclick=e=>{if(activePayment!==a||Date.now()+30000>=a.until){e.preventDefault();expire();checkPayment()}};
-  setTimeout(expire,a.until-Date.now()-30000);
- }
- bind('recheck',checkPayment);
- bind('exitUPI',()=>{if(window.confirm(t('exitUPI'))){clearTimeout(pollTimer);home()}});
-
- clearTimeout(pollTimer);pollTimer=setTimeout(checkPayment,9000);
-}
-async function checkPayment(){
- if(!activePayment||pollBusy||receipt)return;
- clearTimeout(pollTimer);pollBusy=true;
- $('recheck').disabled=true;$('verifyMsg').textContent=t('checkingPay');
- try{
-  const r=await CODOrders.paid(session.token,id,alertSeller);
-  if(r){
-   state.grams=r.grams;state.name=r.name;state.phone=r.phone.slice(-10);
-   receipt={...r,phone:masked(),address:undefined,date:r.dateIST};
-   activePayment=null;try{sessionStorage.removeItem(payKey)}catch{}
-   completeOrder();return;
-  }
-  $('verifyMsg').textContent='';
- }catch{$('verifyMsg').textContent=t('payNote')}
- finally{
-  pollBusy=false;
-  if(activePayment){
-   $('recheck').disabled=false;
-   if(Date.now()<activePayment.until)pollTimer=setTimeout(checkPayment,15000);
-  }
- }
-}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&activePayment)checkPayment()});
 function packing(){
  const product=cfg.products[id].image;
  return `<div class="parcelStage" aria-hidden="true"><div class="packSun"></div><div class="packShadow"></div><div class="haCrate"><div class="crateBack"></div>${[0,1,2].map(i=>`<img src="${product}" alt="" class="tuber t${i}">`).join('')}<div class="crateFront"><b>HelloAloo</b></div></div><div class="packDots"><i></i><i></i><i></i></div></div>`
@@ -337,7 +281,7 @@ function confirmOrder(){
        receipt={...result,name:state.name.trim(),phone:masked(),date:new Date(result.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'};
        coords=null;
      }catch(e){
-       if(e.code==='stale-gps'){refreshPayments();return refreshFix()}
+       if(e.code==='stale-gps'){syncTime();return refreshFix()}
        if(e.code==='closed'){show('<p>11:00 AM – 9:00 PM IST</p>'+button('home',t('home')),'Ordering closed');bind('home',home);return}
        const problem=apiError(e);
        show('<p>'+t(problem)+'</p>'+button('recover',t(problem==='weak'?'detect':'retry'))+contact(),t('notConfirmed'));
@@ -354,7 +298,7 @@ function completeOrder(){
    reveal();
 }
 function ticket(){
- return '<div role="status" id="mailState">'+(mailIssue?t('mailIssue'):'')+'</div><p>#'+receipt.ref.slice(-6)+'</p><strong class="good">'+t(receipt.method==='online'?'paid':'due')+' · '+money(receipt.total)+'</strong><p>'+t('hero.d1')+'</p><p>'+t('code')+'</p><div class="pin">'+[...receipt.code].map((n,i)=>'<b style="--n:'+i+'">'+n+'</b>').join('')+'</div><small>'+t('guard')+'</small>'+notice(receipt.ref)+button('download',icon('download')+t('download'))+button('preview',t('preview'),'text');
+ return '<div role="status" id="mailState">'+(mailIssue?t('mailIssue'):'')+'</div><p>#'+receipt.ref.slice(-6)+'</p><strong class="good">'+t('due')+' · '+money(receipt.total)+'</strong><p>'+t('hero.d1')+'</p><p>'+t('code')+'</p><div class="pin">'+[...receipt.code].map((n,i)=>'<b style="--n:'+i+'">'+n+'</b>').join('')+'</div><small>'+t('guard')+'</small>'+notice(receipt.ref)+button('download',icon('download')+t('download'))+button('preview',t('preview'),'text');
 }
 function ticketLinks(){
  bind('download',async()=>{
@@ -382,10 +326,4 @@ onLangChange(draw);
 window.addEventListener('pageshow',()=>{if(!receipt&&!valid())home()});
 setInterval(()=>{if(!receipt&&!valid())expired()},5000);
 draw();document.body.hidden=false;
-try{
- const a=JSON.parse(sessionStorage.getItem(payKey));
- if(a&&/^HA-[A-F0-9]{20}$/.test(a.ref)&&/^https:\/\/famgateway\.in\/pay\.php\?order_id=fg_[a-zA-Z0-9_-]+$/.test(a.url)&&price.isValidQuantity(a.grams)){
-  activePayment=a;paymentWindow();checkPayment();
- }
-}catch{}
 })();

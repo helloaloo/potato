@@ -30,7 +30,7 @@
  function classify(d,accuracy){
    if(!Number.isFinite(d+accuracy)||accuracy<0||d<0)return 'weak';
    if(d-accuracy>cfg.deliveryRadiusMetres)return 'outside';
-   if(accuracy>150||d+accuracy>cfg.deliveryRadiusMetres)return 'weak';
+   if(accuracy>1000||d+accuracy>cfg.deliveryRadiusMetres)return 'weak';
    return 'inside';
  }
  window.DemoStore={local,inHours,enabled,hosted,begin,current,distance,classify,finish:()=>sessionStorage.removeItem(key)};

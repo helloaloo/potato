@@ -415,7 +415,7 @@
   const renderFees = () => {
     const row = (q, f) => `<tr><td>${q} ${typeof q==='number'?t('kg'):''}</td><td class="${f ? '' : 'free'}">${f ? '\u20B9' + f : t('free')}</td></tr>`;
     $('.fees tbody').innerHTML = Object.keys(CFG.delivery.charges).map(Number).sort((a, b) => a - b).map((g) => row(g / 1000, PR.getDeliveryCharge(g))).join('') + row(t('above5'), 0);
-    $('#deal').hidden = !Object.keys(CFG.products).every((id) => ['online', 'cod'].every((m) => PR.calculateOrderTotal(id, 1000, m) === PR.calculateOrderTotal(id, 1500, m)));
+    $('#deal').hidden = !Object.keys(CFG.products).every((id) => PR.calculateOrderTotal(id, 1000, 'cod') === PR.calculateOrderTotal(id, 1500, 'cod'));
   };
   if(document.createElement){
     const promo=document.createElement('button');
@@ -441,15 +441,6 @@
   $('#fees-open').addEventListener('click', (e) => openOverlay($('#fees-modal'), e.currentTarget));
 
   $$('[data-fees]').forEach(b=>b.onclick=()=>openOverlay($('#fees-modal'),b));
-  // Don't advertise UPI until the merchant has enabled it.
-  if(typeof location!=='undefined' && location.protocol==='https:' && location.href){
-    readMode().then(r=>{
-      if(r.ok&&r.upi===true){
-       const updatePay=()=>{const tag=document.querySelector('[data-i18n="price.pay"]');if(tag)tag.textContent=t('price.pay')+' · UPI'};
-       langHooks.push(updatePay);updatePay();
-      }
-     }).catch(()=>{});
-  }
   const url=typeof location!=="undefined" && location.protocol==="https:" && location.href ? new URL("./",location.href).href : CFG.siteUrl;
   const message=()=> 'HelloAloo • '+t('hero.h1a')+' '+t('hero.h1b')+'\n'+t('pitch')+'\n'+url;
   $('#share-open').onclick=e=>{

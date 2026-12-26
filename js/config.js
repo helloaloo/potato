@@ -19,7 +19,7 @@ window.HELLOALOO_CONFIG = Object.freeze({
   maxDeliveryMinutes: 30,
 
   // Live checkout. Never put provider credentials here.
-  products:{normal:{id:'normal',name:'Normal Aloo',onlinePricePerKg:20,codPricePerKg:20,checkoutUrl:'./normal-aloo.html',image:'assets/images/normal-aloo.webp'},baby:{id:'baby',name:'Baby Aloo',onlinePricePerKg:20,codPricePerKg:20,checkoutUrl:'./baby-aloo.html',image:'assets/images/baby-aloo.webp'},red:{id:'red',name:'Red Aloo',onlinePricePerKg:20,codPricePerKg:20,checkoutUrl:'./red-aloo.html',image:'assets/images/red-aloo.webp'}},
+  products:{normal:{id:'normal',name:'Normal Aloo',codPricePerKg:20,checkoutUrl:'./normal-aloo.html',image:'assets/images/normal-aloo.webp'},baby:{id:'baby',name:'Baby Aloo',codPricePerKg:20,checkoutUrl:'./baby-aloo.html',image:'assets/images/baby-aloo.webp'},red:{id:'red',name:'Red Aloo',codPricePerKg:20,checkoutUrl:'./red-aloo.html',image:'assets/images/red-aloo.webp'}},
   delivery:{min:1000,max:15000,step:500,freeAbove:5000,charges:{1000:10,1500:0,2000:5,2500:0,3000:5,3500:0,4000:5,4500:0,5000:5}},
   ordersUrl: 'https://script.google.com/macros/s/AKfycbyNkNNemjY-LLpQBXBj20NxmMQNBMEBDw-5ApFc0Itjrtwb9alrrA3bqkJqGZGLBj11/exec',
   lineLookup: false, // Opt in only with matching Apps Script settings.

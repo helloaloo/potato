@@ -11,15 +11,15 @@ window.demoReceipt=async function(r,t,download){
      c.font='bold '+size+'px system-ui, sans-serif';c.fillStyle=color;c.textAlign=align;c.fillText(v,x,y,width);
    }
    box(0,0,1000,1660,dark?'#1B201C':'#fffaf0',0);box(36,36,928,1588,dark?'#242B25':'white',50);
-   box(70,70,860,82,'#ffce52');label(r.method==='online'?'UPI  /  '+t('paid'):r.test===false?'COD  /  '+t('due'):r.test?'TEST  /  NO REAL ORDER OR PAYMENT':'DEMO  /  NO REAL ORDER OR PAYMENT',500,124,32,'center','#1b3326');
+   box(70,70,860,82,'#ffce52');label(r.test===false?'COD  /  '+t('due'):r.test?'TEST  /  NO REAL ORDER OR PAYMENT':'DEMO  /  NO REAL ORDER OR PAYMENT',500,124,32,'center','#1b3326');
    const mask=document.querySelector('.brand-mascot');
    if(mask?.complete&&mask.naturalWidth&&location.protocol!=='file:')c.drawImage(mask,415,155,170,170);
    label('HelloAloo',500,382,68,'center',green);
    label((r.test?'LOCAL TEST':t('done'))+'  ·  '+'#'+r.ref.slice(-6),500,448,36);label(r.date,500,500,28);
-   const rows=[[t('receiver'),r.name],[t('form.phone'),r.phone],[t('p_'+r.id),r.grams/1000+' '+t('kg')+' × '+t('rate')+' = ₹'+r.sub],[t('fees.fee'),r.fee?'₹'+r.fee:t('free')],[t('total'),'₹'+r.total],[t('pay'),r.method==='online'?'UPI · '+t('paid'):'COD · '+t('due')]];
+   const rows=[[t('receiver'),r.name],[t('form.phone'),r.phone],[t('p_'+r.id),r.grams/1000+' '+t('kg')+' × '+t('rate')+' = ₹'+r.sub],[t('fees.fee'),r.fee?'₹'+r.fee:t('free')],[t('total'),'₹'+r.total],[t('pay'),'COD · '+t('due')]];
    rows.forEach(([a,b],i)=>{const y=590+i*72;label(a,100,y,31,'left',ink,350);label(b,900,y,34,'right',green,425)});
    box(86,1014,828,242,dark?'#243A2D':'#e5f4e8');label(t('code'),500,1080,36);label([...r.code].join('  '),500,1200,106,'center',green);
-   label(t('guard'),500,1315,27);label(r.recovered?'Missing Code  ·  ₹5  ·  '+t('paid'):t('help.fee'),500,1380,25,'center',ink,830);label(r.recovered?r.updated:t('help.deny'),500,1424,25,'center',ink,830);
+   label(t('guard'),500,1315,27);label(t('help.fee'),500,1380,25,'center',ink,830);label(t('help.deny'),500,1424,25,'center',ink,830);
    label('helloaloo.github.io/potato/#help',500,1490,29,'center',green);
    label(HELLOALOO_CONFIG.email,500,1550,27,'center',ink);
  };
