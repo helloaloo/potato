@@ -17,7 +17,7 @@ self.addEventListener('notificationclick',e=>{
 
 async function showAlert(title,options,ref){
  let custom=false
- if(/^HelloAloo · (New delivery|Owner delivery|New order|Test)$/.test(title)){
+ if(/^HelloAloo · (Missing code|New delivery|Owner delivery|New order|Test)$/.test(title)){
   try{
    const scope=new URL('../delivery/',self.registration.scope).href
    const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})

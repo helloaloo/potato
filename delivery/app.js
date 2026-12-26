@@ -17,7 +17,7 @@ const brand=`<div class="brand"><img src="../icon-192.png" alt="" width="44"><di
 const parcel='<div class="parcel" aria-hidden="true"><i></i><i></i><i></i></div>'
 const art='<div class="art"><img src="'+asset+'HelloAloo-Navbar.webp" alt="HelloAloo mascot">'+parcel+'</div>'
 let api,auth,account,S,busy=false,selected='',page='Home',historyRows=[],toastTimer,invite=new URLSearchParams(location.hash.slice(1)).get('invite'),pending=new URLSearchParams(location.hash.slice(1)).get('order'),delta=0,watch=null,lastGps=0,gpsText='',syncAt=0,installEvent,ctx
-const errors={feeRequired:'Wait for approval and verified ₹5 payment.',feeOutstanding:'A recovery payment is open. Reconcile it before deleting.',disabledFee:'FamGateway UPI is not enabled.',amount:'Exact ₹5 payment unavailable. Customer has not been charged.',migration:'The owner must run migrateDeliveryV3 in Apps Script.',missing:'This order or partner is no longer available.',denied:'Access denied. Use the invited Google account.',invite:'Invitation expired. Ask the owner to resend.',login:'Please sign in again.',disabled:'Run setupDelivery first.',conflict:'Another update arrived. Refresh and try again.',expired:'Offer expired. Refreshing orders.',invalid:'Invalid code',locked:'Too many attempts. Try after 5 minutes.',mail:'Invite saved. Email failed. Use Resend.',email:'Invalid or already registered email.',capacity:'Partner inactive or already at capacity.',handover:'Delivery in progress. Arrange a handover and reassign first.',cash:'Confirm cash collection first.',details:'Check name and 10-digit mobile number.',stage:'Check the order stage and code.',service:'Check connection and backend deployment. Refresh before retrying.'}
+const errors={different:'Enter a different four-digit code.',cooldown:'Wait one minute before sending another code.',useReplacement:'Use Missing Code for this order.',migration:'The owner must run migrateDeliveryV3 in Apps Script.',missing:'This order or partner is no longer available.',denied:'Access denied. Use the invited Google account.',invite:'Invitation expired. Ask the owner to resend.',login:'Please sign in again.',disabled:'Run setupDelivery first.',conflict:'Another update arrived. Refresh and try again.',expired:'Offer expired. Refreshing orders.',invalid:'Invalid code',locked:'Too many attempts. Try after 5 minutes.',mail:'Invite saved. Email failed. Use Resend.',email:'Invalid or already registered email.',capacity:'Partner inactive or already at capacity.',handover:'Delivery in progress. Arrange a handover and reassign first.',cash:'Confirm cash collection first.',details:'Check name and 10-digit mobile number.',stage:'Check the order stage and code.',service:'Check connection and backend deployment. Refresh before retrying.'}
 const dark=()=>document.documentElement.classList.toggle('dark',localStorage.haDark==='yes')
 dark()
 function toast(t){clearTimeout(toastTimer);$('toast').textContent=t;toastTimer=setTimeout(()=>$('toast').textContent='',4800)}
@@ -124,7 +124,7 @@ async function send(op,data={},silent=false){
  if(selected&&sheet.open){
  const item=S.orders.find(t=>t.ref===selected),old=prev?.orders.find(t=>t.ref===selected)
  if(!item){if(old||!historyRows.some(t=>t.ref===selected)){sheet.close();toast('Order is no longer active.')}}
- else if((!silent&&op!=='editPin')||item.codeFeePaid!==old?.codeFeePaid||item.feeApprovedAt!==old?.feeApprovedAt||item.deliveryStatus!==old?.deliveryStatus||item.assignedPartnerUid!==old?.assignedPartnerUid)openOrder(selected)
+ else if((!silent&&op!=='editPin')||item.codeFeePaid!==old?.codeFeePaid||item.code!==old?.code||item.helpRequestedAt!==old?.helpRequestedAt||item.deliveryStatus!==old?.deliveryStatus||item.assignedPartnerUid!==old?.assignedPartnerUid)openOrder(selected)
  else if($('location'))$('location').innerHTML=positionInfo(item)
  }
  return true
@@ -151,18 +151,17 @@ const assigned=o=>S.owner&&o.assignedPartnerUid===S.uid?'You':S.team?.find(p=>p.
 const date=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
 const pic=o=>asset+({Baby:'baby',Red:'red'}[o.product?.split(' ')[0]]||'normal')+'-aloo.webp'
 function rows(list){
- return list.length?list.map(o=>`<button class="order" data-act="order" data-id="${esc(o.ref)}"><img src="${pic(o)}" alt=""><div class="grow"><b>${esc(o.product)} · ${o.grams/1000} kg</b><small>#${esc(o.ref.slice(-6))} · ${date(o.at)}</small><p>${esc(S.owner?assigned(o):o.name||'New delivery')}</p></div><div class="right">${pill(o)}<p>₹${o.total} · ${o.method==='cod'?'COD':'UPI'}</p></div>${icon('next')}</button>`).join(''):'<div class="panel empty"><img src="../icon-192.png" alt=""><h3>No orders here yet</h3><p>New deliveries will appear here.</p></div>'
+ return list.length?list.map(o=>`<button class="order" data-act="order" data-id="${esc(o.ref)}"><img src="${pic(o)}" alt=""><div class="grow"><b>${esc(o.product)} · ${o.grams/1000} kg</b><small>#${esc(o.ref.slice(-6))} · ${date(o.at)}</small><p>${esc(S.owner?assigned(o):o.name||'New delivery')}</p></div><div class="right">${pill(o)}<p>₹${o.total} · ${o.method==='cod'?'COD':'Prepaid'}</p></div>${icon('next')}</button>`).join(''):'<div class="panel empty"><img src="../icon-192.png" alt=""><h3>No orders here yet</h3><p>New deliveries will appear here.</p></div>'
 }
 const stats=items=>'<div class="stats">'+items.map(([i,n,t])=>`<div class="panel"><div class="tile">${icon(i)}</div><div><small>${t}</small><b>${n}</b></div></div>`).join('')+'</div>'
 const duty=()=>`<button type="button" data-act="duty" role="switch" aria-label="Delivery availability" aria-checked="${!!S.active}" class="toggle ${S.active?'on':''}"><i></i>${S.active?'Active':'Inactive'}</button>`
 function recoverySection(o){
- if(!o.feeApprovedAt&&!S.owner)return ''
- if(!S.orders.some(x=>x.ref===o.ref))return ''
- let content=''
- if(o.codeFeePaid)content='<strong>Code Update · ₹5 paid</strong><small>Use the new four-digit code. Collect any outstanding COD separately.</small>'
- else if(o.feeApprovedAt)content='<strong>Missing Code</strong><p>Wait for a verified ₹5 payment and the new PIN before handover.</p>'+(S.owner?(S.feeEnabled?'<small>Share this ID only with the verified customer</small><b style="overflow-wrap:anywhere">'+esc(o.ref)+'</b>'+btn('copyFeeId','Copy order ID')+btn('copyRecovery','Copy customer help link')+btn('checkFee','Check payment','refresh'):'<small>UPI is off. Payment is unavailable.</small>'):'')
- else content=btn('approveFee','Missing Code','check','primary')
- return '<section class="panel stack feeBox"><h3>Missing delivery code</h3>'+content+(S.owner&&o.feeApprovedAt?'<small>Verified by '+esc(o.feeApprovedBy)+' · '+esc(o.feeBasis)+' · '+date(o.feeApprovedAt)+(o.feeUtr?' · UTR '+esc(o.feeUtr):'')+'</small>':'')+'</section>'
+ if(!S.owner)return o.codeFeePaid?'<small>Replacement issued. Verify the new code.</small>':''
+ const live=S.orders.some(x=>x.ref===o.ref)
+ return '<section class="panel stack feeBox"><small>Secret delivery code · Owner only</small><strong style="font-size:1.7rem;letter-spacing:.25em">'+esc(o.code||'—')+'</strong>'+
+ (o.codeFeePaid?'<b>Replacement issued · ₹5 verified</b>':'')+
+ (live?(o.helpRequestedAt?'<b>Customer requested help · '+date(o.helpRequestedAt)+'</b>':'')+btn('replacePin','Missing Code','check','primary')+
+ '<div class="pair">'+btn('copyFeeId','Copy order ID')+btn('copyRecovery','Copy help link')+'</div>':'')+'</section>'
 }
 function home(){
  const l=S.orders,n=l.filter(o=>o.deliveryStatus==='ON_ROUTE').length,a=S.team?.filter(p=>p.active).length
@@ -170,10 +169,9 @@ function home(){
  ${S.owner?'<div class="duty-note"><b>My deliveries · '+l.filter(t=>t.assignedPartnerUid===S.uid).length+'</b><span>'+(S.active?'Random offers on · 60s to accept':'Random offers off · Owner alerts on')+'</span></div>':''}
  ${stats([['Orders',l.length,S.owner?'Open orders':'My orders'],['pin',n,'On route'],S.owner?['Partners',a,'Active team']:['cash','₹'+l.reduce((n,o)=>n+(o.method==='cod'?o.total:0),0),'COD due']])}
  ${alertPanel()}
- ${S.owner?'<section class="panel stack feeBox"><h3>Missing code · ₹5</h3><small>'+(S.feeEnabled?'Open an active order to verify the recipient.':'FamGateway UPI is off. Payment requests are unavailable.')+'</small>'+rowsForFees(l)+'</section>':''}
+ ${S.owner&&l.some(o=>o.helpRequestedAt||o.status==='Missing Code')?'<section class="panel stack feeBox"><h3>Missing code requests</h3>'+l.filter(o=>o.helpRequestedAt||o.status==='Missing Code').map(o=>btn('order','#'+esc(o.ref.slice(-6))+' · Review','next','',o.ref)).join('')+'</section>':''}
  <div class="spread space"><h2>Live orders</h2>${btn('Orders','View all','next','plain')}</div><div class="stack">${rows(l.slice(0,6))}</div>`
 }
-function rowsForFees(l){return l.filter(t=>t.feeApprovedAt).map(t=>btn('order','#'+esc(t.ref.slice(-6))+' · '+(t.codeFeePaid?'₹5 paid':'Awaiting ₹5'),'next','',t.ref)).join('')}
 function team(){
  return `<div class="spread wrap space"><h2>Delivery partners</h2>${btn('invite','Add partner','plus','primary')}</div><div class="stack">${S.team.map(p=>{
  const pos=p.uid&&S.gps[p.uid]&&Date.now()+delta-S.gps[p.uid].at<=60000&&S.gps[p.uid],num=S.orders.filter(o=>p.uid&&o.assignedPartnerUid===p.uid).length
@@ -189,7 +187,7 @@ function hoursCard(){
 }
 function settings(){
  const lang='<label>Dashboard language<select id="lang">'+['English','Hinglish','हिन्दी','ગુજરાતી'].map((x,i)=>'<option value="'+i+'" '+(Number(localStorage.haDeliveryLang||0)===i?'selected':'')+'>'+x+'</option>').join('')+'</select></label>'
- return `<div class="stack"><h2>Settings</h2>${hoursCard()}${alertPanel()}${alertOptions()}<div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty()+'<a class="btn" href="../alerts/">Manage owner alerts</a>':duty()+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Feedback sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${installEvent?btn('install','Install HelloAloo'):''}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join('')+(S.logs.length?btn('clearActivity','Clear activity ('+S.logs.length+')','','danger',S.logs[0].id):'<p>No recent activity.</p>'):''}</div>`
+ return `<div class="stack"><h2>Settings</h2>${hoursCard()}${alertPanel()}${alertOptions()}<div class="panel stack"><h3>${S.owner?'Owner':'Delivery partner'}</h3><p>${esc(S.email)}</p>${S.owner?duty():duty()+(S.paired?btn('unpair','Disconnect alerts'):'')}${lang}${btn('theme','Switch theme')}${btn('sound','Feedback sounds · '+(localStorage.haMute==='yes'?'Off':'On'))}${globalThis.matchMedia?.('(display-mode: standalone)').matches?'':btn('install','Install delivery app')}${btn('logout','Sign out','','danger')}</div>${S.owner?'<h3>Recent activity</h3>'+S.logs.slice(0,20).map(l=>'<div class="panel"><b>'+esc(l.action)+' · '+esc(l.target)+'</b><p>'+esc(l.by)+' · '+date(l.at)+'</p></div>').join('')+(S.logs.length?btn('clearActivity','Clear activity ('+S.logs.length+')','','danger',S.logs[0].id):'<p>No recent activity.</p>'):''}</div>`
 }
 function render(){
  if(!S)return
@@ -229,11 +227,11 @@ function openOrder(id){
  if(stage==='PICKED_UP')actions='<small>While delivering, your current location will be shared with the owners. Keep this screen open for updates.</small>'+btn('start','Start delivery','pin','primary')
  if(stage==='ON_ROUTE')actions=`<p id="gpsSheet">${esc(gpsText)}</p><form id="verify" class="stack">${cod?'<label class="row"><input type="checkbox" name="cash" required> Cash collected · ₹'+o.total+'</label>':''}${o.status==='Missing Code'?'<strong>Awaiting replacement code</strong>':'<label>'+(o.codeFeePaid?'Enter new delivery code':'Enter secret code')+'<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off" placeholder="0000"></label><button class="primary">Verify &amp; complete delivery</button>'}</form>`
  }
- modal('Order #'+esc(id.slice(-6)),`<div class="spread">${pill(o)}<small>${date(o.at)}</small></div><div class="row"><img width="70" src="${pic(o)}" alt=""><div><h3>${esc(o.product)} · ${o.grams/1000} kg</h3><p>₹${o.sub} + ₹${o.fee} delivery</p></div></div><div class="panel"><b>${cod?(o.paymentStatus==='PAID'?'Cash collected':'Collect cash'):'UPI paid'} · ₹${o.total}</b></div>
- ${o.name?`<h3>${esc(o.name)}</h3><p>${esc(o.address)}</p><div class="row wrap"><a class="btn" href="tel:${esc(o.phone)}">${icon('phone')}${esc(o.phone)}</a>${o.address||o.coords?map(o.address?{address:o.address}:o.coords):''}${o.address&&o.coords?map(o.coords).replace('Open Maps','GPS pin'):''}</div>`:''}
+ modal('Order #'+esc(id.slice(-6)),`<div class="spread">${pill(o)}<small>${date(o.at)}</small></div><div class="row"><img width="70" src="${pic(o)}" alt=""><div><h3>${esc(o.product)} · ${o.grams/1000} kg</h3><p>₹${o.sub} + ₹${o.fee} delivery</p></div></div><div class="panel"><b>${cod?(o.paymentStatus==='PAID'?'Cash collected':'Collect cash'):'Already paid'} · ₹${o.total}</b></div>
+ ${o.name?`<h3>${esc(o.name)}</h3><p>${esc(o.address)}</p><div class="row wrap"><a class="btn" href="tel:${esc(o.phone)}">${icon('phone')}${esc(o.phone)}</a>${o.address||o.coords?map(o.address?{address:o.address}:o.coords):''}${o.address&&o.coords?map(o.coords).replace('Open Maps',o.coords.source==='pin'?'Customer pin':'Device pin'):''}</div>`:''}
  ${partnerInfo(o)}
  ${recoverySection(o)}
- ${S.owner?'<div class="pair">'+(o.status==='Missing Code'?'<small>Code editing unlocks after the ₹5 payment is verified.</small>':btn('editPin','Edit code'))+btn('deleteOrder','Delete order','','danger')+'</div><div id="manageOrder"></div>':''}
+ ${S.owner?'<div class="pair">'+btn('editPin','Edit code')+btn('deleteOrder','Delete order','','danger')+'</div><div id="manageOrder"></div>':''}
  ${actions}
  ${live&&S.owner?`<hr>
  ${!mine?btn('self','Deliver myself','Orders'):''}
@@ -278,7 +276,7 @@ function track(){
 let localDevice='',checkingDevice=false
 const deviceKey=()=> 'ha.notification.'+S.uid
 function alertPanel(){
- if(S.owner)return ''
+ if(S.owner)return '<section class="panel stack"><h3>Owner alerts</h3><small>Missing code and order alerts go to connected phones even when delivery duty is off. '+(S.smsReady?'SMS gateway configured.':'Automatic SMS not connected. Use Send SMS or WhatsApp after replacing a code.')+'</small><a class="btn" href="../alerts/">Manage owner alerts</a></section>'
  const connected=S.paired&&localDevice===S.deviceHash&&!!localDevice&&globalThis.Notification?.permission==='granted'
  return '<section class="panel stack"><h3>'+icon('bell')+' Order notifications</h3><b>'+(connected?'This phone is connected':S.paired?'Check this phone’s connection':'Connect this phone')+'</b><small>'+(S.active?'Active stays on when you close the app.':'Turn on Active to receive offers.')+' Allow notifications and stay signed in. Signing out pauses offers.</small>'+(!connected?btn('device','Enable notifications','bell','primary'):'')+'</section>'
 }
@@ -330,12 +328,30 @@ document.addEventListener('click',async e=>{
   if(confirm('Clear all '+S.logs.length+' recent activity entries from Firestore, including older entries not shown? Orders and partners stay unchanged. This cannot be undone.')&&await send(k,{latest:id,confirm:'clear'}))toast('Activity cleared')
   return
  }
- if(k==='approveFee'&&S.owner){
-  const ref=selected,box=document.createElement('dialog')
+ if((k==='replacePin'||(k==='editPin'&&S.orders.some(t=>t.ref===selected&&t.status==='Missing Code')))&&S.owner){
+  const ref=selected,o=S.orders.find(x=>x.ref===ref)
+  if(!o)return
+  const box=document.createElement('dialog')
   box.className='missingPrompt'
-  box.innerHTML=`<form method="dialog" class="stack"><h2>Missing Code · #${esc(ref.slice(-6))}</h2><p>Are you sure you want to change this order’s status to Missing Code?</p><small>Verify the recipient first. The old PIN will stop working. ${S.feeEnabled?'A new PIN requires ₹5 payment.':'UPI is off. A new PIN cannot be issued until payments are enabled.'}</small><select required aria-label="Verification basis"><option value="">Select verified evidence</option><option value="details">Order details matched</option><option value="proof">Proof checked in person</option></select><div class="choices"><button value="no" formnovalidate autofocus>No</button><button value="yes" class="primary">Yes</button></div></form>`
-  document.body.append(box)
-  box.onclose=()=>{const basis=box.querySelector('select').value;box.remove();if(box.returnValue==='yes'&&basis&&selected===ref)send(k,{ref,basis})}
+  box.innerHTML='<form class="stack"><h2>Missing Code · #'+esc(ref.slice(-6))+'</h2><label>Enter new code<input required name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="4 digits"></label><label class="row"><input required type="checkbox"> I verified the customer and the ₹5 credit in Paytm.</label><small>This replaces the old code. Any COD balance is still due.</small><div class="error" role="alert"></div><div class="choices"><button type="button">Cancel</button><button class="primary">Save code</button></div></form>'
+  document.body.append(box);box.onclose=()=>box.remove()
+  const form=box.querySelector('form'),save=form.querySelector('.primary'),error=form.querySelector('.error')
+  form.querySelector('button').onclick=()=>box.close()
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   const pin=form.elements.pin.value
+   if(pin===o.code){error.textContent=errors.different;return}
+   if(save.disabled||selected!==ref)return
+   save.disabled=true;save.textContent='Saving…'
+   const ok=await send('replacePin',{ref,pin,previous:o.code,confirmed:true})
+   if(!ok){save.disabled=false;save.textContent='Save code';error.textContent=$('hint')?.textContent||'Refresh and check the code before retrying.';return}
+   box.close()
+   if(selected!==ref||!sheet.open)return
+   const area=$('manageOrder'),phone=String(o.phone).replace(/\D/g,'')
+   const msg=encodeURIComponent('HelloAloo #'+ref.slice(-6)+' - Your missing code problem was fixed. Your new delivery code is '+pin+'. Share it only at handover.')
+   area.innerHTML='<div class="panel stack" role="status"><b>New code saved</b><p>'+(S.smsQueued?'SMS queued. Confirm receipt before handover.':'Automatic SMS unavailable. Send the new code to the saved number.')+'</p><a class="btn" href="sms:+'+phone+'?body='+msg+'">Send SMS</a><a class="btn" target="_blank" rel="noreferrer" href="https://wa.me/'+phone+'?text='+msg+'">Send via WhatsApp</a></div>'
+   area.scrollIntoView({block:'center'})
+  }
   box.showModal()
   return
  }
@@ -347,20 +363,6 @@ document.addEventListener('click',async e=>{
  if(k==='copyRecovery'){
   const url=new URL('../index.html',location.href);url.hash='help/'+selected
   try{await navigator.clipboard.writeText(url.href);hint('Help link copied. Share only with the verified recipient.')}catch{hint(url.href)}
-  return
- }
- if(k==='checkFee'){
-  const ref=selected
-  try{
-   const resp=await fetch(HELLOALOO_CONFIG.ordersUrl,{method:'POST',body:JSON.stringify({action:'recovery',ref,check:true,phase:'lookup'}),signal:AbortSignal.timeout(18000)})
-   const r=await resp.json()
-   if(ref!==selected)return
-   if(r.paid)await send('sync')
-   else {
-    const text=r.expired||r.approved?'No active payment. Ask the customer to check approval and choose secure QR. If debited, do not pay again.':'Payment not confirmed. Check again before handover.'
-    hint(text);$('hint')?.scrollIntoView({block:'nearest'})
-   }
-  }catch{hint('Cannot check payment. Do not hand over yet.')}
   return
  }
  if(k==='more')return send('history',{cursor})
@@ -409,7 +411,7 @@ document.addEventListener('click',async e=>{
  if(k==='unpair'){if(await send('device',{token:''})){localStorage.removeItem(deviceKey());localDevice='';render()}return}
  if(k==='theme'){localStorage.haDark=localStorage.haDark==='yes'?'no':'yes';dark();return}
  if(k==='sound'){localStorage.haMute=localStorage.haMute==='yes'?'no':'yes';render();return}
- if(k==='install'){installEvent.prompt();return}
+ if(k==='install'){if(installEvent){const ev=installEvent;installEvent=null;await ev.prompt()}else toast('Open the browser menu and choose Install app or Add to Home Screen.');return}
  if(k==='logout'){
  if(S.active&&!confirm('Signing out pauses delivery offers. To stay active, close the app instead. Sign out?'))return
  if(S.active&&!await send('duty',{active:false}))return; if(!S.owner&&S.paired&&!await send('device',{token:''}))return
@@ -417,7 +419,7 @@ document.addEventListener('click',async e=>{
  }
  if(k==='assign'&&!$('target').value)return hint('Select an active partner.')
  if(['assign','self'].includes(k)&&!confirm('Take over this order? Confirm physical handover first if it was picked up.'))return
- if(k==='cancel'){const reason=prompt('Reason for cancellation? Handle any UPI refund separately.');if(reason)send(k,{ref:selected,reason});return}
+ if(k==='cancel'){const reason=prompt('Reason for cancellation?');if(reason)send(k,{ref:selected,reason});return}
  if(['accept','decline','pickup','start','assign','self'].includes(k))send(k,{ref:selected,target:$('target')?.value})
 })
 function clock(){
